@@ -604,25 +604,32 @@ fun DossierDetailScreen(
                         }
 
                         // Bouton Fin mission
-                        Button(
-                            onClick = { showFinMissionDialog = true },
-                            enabled = !state.isAdvancing && requiredAnglesDone && !hasPending,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (state.isAdvancing) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                                Spacer(Modifier.width(4.dp))
-                                Text("En cours...")
-                            } else {
-                                Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    when {
-                                        hasPending -> "Fin mission (validez les photos d'abord)"
-                                        !requiredAnglesDone -> "Fin mission (photos obligatoires manquantes)"
-                                        else -> "Fin de mission"
-                                    }
-                                )
+                        // Disponible uniquement pendant les 3 phases agent terrain (avant/en cours/
+                        // apres reparation, meme condition que "Reaffecter" ci-dessus) : une fois le
+                        // dossier avance (ex. ATTENTE_COMPLEMENT), le backend refuse de toute facon
+                        // l'action (validateMission), donc l'afficher ne ferait que confondre l'agent
+                        // qui retrouve un dossier qui ne lui est plus affecte via la recherche.
+                        if (etat == "AFFECTATION_AGENT_TERRAIN" || etat == "ATTENTE_EXPERTISE_SR" || etat == "ATTENTE_PHOTO_FIN_REPARATION") {
+                            Button(
+                                onClick = { showFinMissionDialog = true },
+                                enabled = !state.isAdvancing && requiredAnglesDone && !hasPending,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                if (state.isAdvancing) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("En cours...")
+                                } else {
+                                    Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        when {
+                                            hasPending -> "Fin mission (validez les photos d'abord)"
+                                            !requiredAnglesDone -> "Fin mission (photos obligatoires manquantes)"
+                                            else -> "Fin de mission"
+                                        }
+                                    )
+                                }
                             }
                         }
 
