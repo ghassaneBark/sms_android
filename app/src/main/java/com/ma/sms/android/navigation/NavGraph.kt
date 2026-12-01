@@ -22,6 +22,7 @@ import com.ma.sms.android.ui.login.LoginScreen
 import com.ma.sms.android.ui.search.DossierContributeScreen
 import com.ma.sms.android.ui.search.DossierSearchScreen
 import com.ma.sms.android.ui.search.DossierSearchViewModel
+import com.ma.sms.android.util.JwtUtils
 
 sealed class Screen(val route: String) {
     object Login : Screen("login")
@@ -132,7 +133,18 @@ fun NavGraph(navController: NavHostController, app: SmsApplication) {
                 DossierSearchScreen(
                     vm = searchVm,
                     onResultClick = { dossier ->
-                        navController.navigate(Screen.DossierContribute.buildRoute(dossier.id))
+                        // Un dossier qui est la propre mission de l'agent (ex: masque de "Mes
+                        // dossiers" car injoignable) doit ouvrir l'ecran complet avec "Fin de
+                        // mission", pas l'ecran de contribution limite reserve aux dossiers d'un
+                        // collegue.
+                        val currentUserId = JwtUtils.extractUserId(app.tokenManager.accessToken)
+                        val isOwnMission = currentUserId != null &&
+                            (dossier.agentTerrainUserId == currentUserId || dossier.assignedUserId == currentUserId)
+                        if (isOwnMission) {
+                            navController.navigate(Screen.DossierDetail.buildRoute(dossier.id))
+                        } else {
+                            navController.navigate(Screen.DossierContribute.buildRoute(dossier.id))
+                        }
                     },
                     onBack = { navController.popBackStack() }
                 )
