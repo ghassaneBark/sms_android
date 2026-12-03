@@ -1,5 +1,6 @@
 package com.ma.sms.android.data.api
 
+import com.ma.sms.android.data.model.AgendaDossierItem
 import com.ma.sms.android.data.model.AgentTerrainUser
 import com.ma.sms.android.data.model.Assurance
 import com.ma.sms.android.data.model.ContactAssureStatut
@@ -12,6 +13,7 @@ import com.ma.sms.android.data.model.DocumentSinistre
 import com.ma.sms.android.data.model.Intermediaire
 import com.ma.sms.android.data.model.PageResponse
 import com.ma.sms.android.data.model.PhotoRetakeRequest
+import com.ma.sms.android.data.model.PlanifierRdvRequest
 import com.ma.sms.android.data.model.ReassignAgentTerrainRequest
 import com.ma.sms.android.data.model.TentativeContactRequest
 import com.ma.sms.android.data.model.VehiculeExtraction
@@ -87,6 +89,12 @@ interface ApiService {
 
     @GET("api/dossier/contact-assure-states")
     suspend fun getContactAssureStates(): List<String>
+
+    @POST("api/dossier/{id}/rdv")
+    suspend fun planifierRdv(@Path("id") id: Long, @Body body: PlanifierRdvRequest): Dossier
+
+    @GET("api/dossier/agenda")
+    suspend fun getAgenda(): List<AgendaDossierItem>
 
     @POST("api/dossier/{id}/ai/extract-vehicule")
     suspend fun extractVehiculeFromCarteGrise(@Path("id") id: Long): VehiculeExtraction

@@ -15,6 +15,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.navArgument
 import com.ma.sms.android.SmsApplication
+import com.ma.sms.android.ui.agenda.AgendaScreen
 import com.ma.sms.android.ui.detail.DossierDetailScreen
 import com.ma.sms.android.ui.dossiers.DossierListScreen
 import com.ma.sms.android.ui.express.DossierExpressScreen
@@ -39,11 +40,27 @@ sealed class Screen(val route: String) {
     object DossierContribute : Screen("dossiers/search/{id}") {
         fun buildRoute(id: Long) = "dossiers/search/$id"
     }
+    object Agenda : Screen("agenda")
 }
 
 @Composable
-fun NavGraph(navController: NavHostController, app: SmsApplication) {
+fun NavGraph(
+    navController: NavHostController,
+    app: SmsApplication,
+    pendingDossierId: Long? = null,
+    onPendingDossierIdHandled: () -> Unit = {}
+) {
     val startDestination = if (app.tokenManager.isLoggedIn()) Screen.DossierList.route else Screen.Login.route
+
+    // Tap sur une notification push (RDV du jour, affectation...) : navigue directement vers le
+    // dossier concerne, uniquement si deja connecte (sinon l'utilisateur voit l'ecran de login
+    // normalement et retrouve le dossier via sa liste - pas de deep-link pre-authentification).
+    LaunchedEffect(pendingDossierId) {
+        if (pendingDossierId != null && app.tokenManager.isLoggedIn()) {
+            navController.navigate(Screen.DossierDetail.buildRoute(pendingDossierId))
+            onPendingDossierIdHandled()
+        }
+    }
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Screen.Login.route) {
@@ -76,6 +93,9 @@ fun NavGraph(navController: NavHostController, app: SmsApplication) {
                 onSearchDossiers = {
                     navController.navigate(Screen.DossierSearchFlow.route)
                 },
+                onOpenAgenda = {
+                    navController.navigate(Screen.Agenda.route)
+                },
                 onLogout = {
                     app.authManager.logout()
                     navController.navigate(Screen.Login.route) {
@@ -93,6 +113,14 @@ fun NavGraph(navController: NavHostController, app: SmsApplication) {
             DossierDetailScreen(
                 dossierId = id,
                 repository = app.dossierRepository,
+                onBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.Agenda.route) {
+            AgendaScreen(
+                repository = app.dossierRepository,
+                onDossierClick = { id -> navController.navigate(Screen.DossierDetail.buildRoute(id)) },
                 onBack = { navController.popBackStack() }
             )
         }

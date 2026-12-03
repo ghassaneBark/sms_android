@@ -63,7 +63,11 @@ data class DossierDetailUiState(
     val contactAssureStates: List<String> = emptyList(),
     val isLoggingTentativeContact: Boolean = false,
     val isMarquingInjoignable: Boolean = false,
-    val isReprenantContact: Boolean = false
+    val isReprenantContact: Boolean = false,
+    // RDV agent terrain (cf. backend DossierService.planifierRdv) : isPlanningRdv pilote le
+    // bouton "Prendre/Modifier RDV", dossier.dateRdv (deja charge avec le dossier) affiche le
+    // RDV courant s'il existe.
+    val isPlanningRdv: Boolean = false
 )
 
 data class FileToOpen(val uri: Uri, val mimeType: String)
@@ -267,6 +271,25 @@ class DossierDetailViewModel(
                     val msg = it.message?.takeIf { m -> m.isNotBlank() }
                         ?: "Impossible de marquer ce dossier injoignable."
                     _uiState.value = _uiState.value.copy(isMarquingInjoignable = false, error = msg)
+                }
+        }
+    }
+
+    fun planifierRdv(dateRdv: String, commentaire: String?) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isPlanningRdv = true, error = null)
+            repository.planifierRdv(dossierId, dateRdv, commentaire)
+                .onSuccess { dossier ->
+                    _uiState.value = _uiState.value.copy(
+                        dossier = dossier,
+                        isPlanningRdv = false,
+                        uploadSuccess = "RDV fixé au $dateRdv."
+                    )
+                }
+                .onFailure {
+                    val msg = it.message?.takeIf { m -> m.isNotBlank() }
+                        ?: "Impossible d'enregistrer le rendez-vous."
+                    _uiState.value = _uiState.value.copy(isPlanningRdv = false, error = msg)
                 }
         }
     }

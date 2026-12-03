@@ -41,7 +41,11 @@ data class Dossier(
     // par les transitions d'etat normales (etat ci-dessus), cf. backend DossierService.
     val injoignable: Boolean = false,
     val dateInjoignable: String? = null,
-    val tentativesContact: List<TentativeContactAssure>? = null
+    val tentativesContact: List<TentativeContactAssure>? = null,
+    // RDV fixe par l'agent terrain quand l'assure est indisponible pour la prise de photos
+    // (cf. backend DossierService.planifierRdv) : masque le dossier de la liste tant que
+    // cette date est strictement future (filtrage deja fait cote serveur sur GET /api/dossier).
+    val dateRdv: String? = null
 )
 
 data class TentativeContactAssure(
@@ -65,6 +69,20 @@ data class ContactAssureStatut(
     val peutMarquerInjoignable: Boolean,
     val injoignable: Boolean,
     val dateInjoignable: String? = null
+)
+
+data class PlanifierRdvRequest(
+    val dateRdv: String, // yyyy-MM-dd
+    val commentaire: String? = null
+)
+
+/** Projection legere d'un dossier ayant un RDV, pour l'ecran "Mon agenda". */
+data class AgendaDossierItem(
+    val id: Long,
+    val reference: String?,
+    val assureNom: String?,
+    val dateRdv: String?,
+    val commentaire: String?
 )
 
 data class DossierMessage(

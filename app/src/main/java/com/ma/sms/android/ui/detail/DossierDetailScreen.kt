@@ -277,6 +277,8 @@ fun DossierDetailScreen(
 
     var showFinMissionDialog by remember { mutableStateOf(false) }
     var showReassignDialog by remember { mutableStateOf(false) }
+    var showRdvDialog by remember { mutableStateOf(false) }
+    var rdvCommentaireDraft by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
     var contactCommentaireDraft by remember { mutableStateOf("") }
     var contactJustificatifFile by remember { mutableStateOf<File?>(null) }
@@ -398,6 +400,46 @@ fun DossierDetailScreen(
             dismissButton = {
                 TextButton(onClick = { showReassignDialog = false }) { Text("Annuler") }
             }
+        )
+    }
+
+    if (showRdvDialog) {
+        val initialMillis = state.dossier?.dateRdv?.let {
+            runCatching { java.time.LocalDate.parse(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
+        }
+        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        AlertDialog(
+            onDismissRequest = { showRdvDialog = false },
+            title = { Text(if (state.dossier?.dateRdv == null) "Prendre RDV" else "Reporter le RDV") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Choisissez le jour où l'expertise doit être faite. Le dossier n'apparaîtra plus dans votre liste jusqu'à cette date.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    DatePicker(state = datePickerState, showModeToggle = false)
+                    OutlinedTextField(
+                        value = rdvCommentaireDraft,
+                        onValueChange = { rdvCommentaireDraft = it },
+                        placeholder = { Text("Commentaire (optionnel)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = datePickerState.selectedDateMillis != null && !state.isPlanningRdv,
+                    onClick = {
+                        val millis = datePickerState.selectedDateMillis ?: return@TextButton
+                        val date = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString()
+                        showRdvDialog = false
+                        vm.planifierRdv(date, rdvCommentaireDraft.ifBlank { null })
+                        rdvCommentaireDraft = ""
+                    }
+                ) { Text("Confirmer", color = MaterialTheme.colorScheme.primary) }
+            },
+            dismissButton = { TextButton(onClick = { showRdvDialog = false }) { Text("Annuler") } }
         )
     }
 
@@ -629,6 +671,39 @@ fun DossierDetailScreen(
                                             else -> "Fin de mission"
                                         }
                                     )
+                                }
+                            }
+                        }
+
+                        // RDV agent terrain (prise de photos) : disponible pendant les memes 3
+                        // phases que "Fin de mission" (avant/en cours/apres reparation) - c'est
+                        // exactement quand l'agent se deplace chez l'assure. Utilisable a tout
+                        // moment, y compris pour reporter un RDV deja fixe (meme le jour meme).
+                        if (etat == "AFFECTATION_AGENT_TERRAIN" || etat == "ATTENTE_EXPERTISE_SR" || etat == "ATTENTE_PHOTO_FIN_REPARATION") {
+                            val dateRdv = state.dossier?.dateRdv
+                            Card {
+                                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Default.Event, contentDescription = null)
+                                        Text("Rendez-vous", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                    if (dateRdv != null) {
+                                        Text("RDV fixé le $dateRdv.", style = MaterialTheme.typography.bodyMedium)
+                                    } else {
+                                        Text(
+                                            "Si l'assuré est indisponible, fixez un jour de rendez-vous : le dossier sera masqué de votre liste jusqu'à cette date.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    OutlinedButton(
+                                        onClick = { rdvCommentaireDraft = ""; showRdvDialog = true },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(Icons.Default.Event, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (dateRdv == null) "Prendre RDV" else "Reporter le RDV")
+                                    }
                                 }
                             }
                         }

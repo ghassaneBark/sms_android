@@ -36,6 +36,7 @@ fun DossierListScreen(
     onDossierClick: (Dossier) -> Unit,
     onNewDossierExpress: () -> Unit = {},
     onSearchDossiers: () -> Unit = {},
+    onOpenAgenda: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     val vm: DossierListViewModel = viewModel(factory = object : ViewModelProvider.Factory {
@@ -92,6 +93,9 @@ fun DossierListScreen(
                         }
                         IconButton(onClick = onSearchDossiers) {
                             Icon(Icons.Default.Search, contentDescription = "Rechercher un dossier")
+                        }
+                        IconButton(onClick = onOpenAgenda) {
+                            Icon(Icons.Default.Event, contentDescription = "Mon agenda")
                         }
                         IconButton(onClick = { showLogoutDialog = true }) {
                             Icon(Icons.Default.Logout, contentDescription = "Déconnexion")

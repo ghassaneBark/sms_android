@@ -13,6 +13,7 @@ import com.ma.sms.android.data.local.CachedPhotoRetakeRequests
 import com.ma.sms.android.data.local.PendingUpload
 import com.ma.sms.android.data.local.PendingUploadDao
 import com.ma.sms.android.data.local.PendingUploadStatus
+import com.ma.sms.android.data.model.AgendaDossierItem
 import com.ma.sms.android.data.model.AgentTerrainUser
 import com.ma.sms.android.data.model.Assurance
 import com.ma.sms.android.data.model.ContactAssureStatut
@@ -24,6 +25,7 @@ import com.ma.sms.android.data.model.DossierMessage
 import com.ma.sms.android.data.model.DossierMessageCreateRequest
 import com.ma.sms.android.data.model.Intermediaire
 import com.ma.sms.android.data.model.PhotoRetakeRequest
+import com.ma.sms.android.data.model.PlanifierRdvRequest
 import com.ma.sms.android.data.model.ReassignAgentTerrainRequest
 import com.ma.sms.android.data.model.TentativeContactRequest
 import com.ma.sms.android.data.model.VehiculeExtraction
@@ -300,6 +302,16 @@ class DossierRepository(
 
     suspend fun getContactAssureStates(): Result<List<String>> = runCatching {
         api.getContactAssureStates()
+    }
+
+    suspend fun planifierRdv(dossierId: Long, dateRdv: String, commentaire: String?): Result<Dossier> = runCatching {
+        api.planifierRdv(dossierId, PlanifierRdvRequest(dateRdv, commentaire))
+    }.recoverCatching { throwable ->
+        throw extractBusinessMessageOrRethrow(throwable)
+    }
+
+    suspend fun getAgenda(): Result<List<AgendaDossierItem>> = runCatching {
+        api.getAgenda()
     }
 
     /** Extrait les champs vehicule depuis la carte grise deja televersee sur le dossier (IA vision). */
