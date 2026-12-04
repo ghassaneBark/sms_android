@@ -407,10 +407,18 @@ fun DossierDetailScreen(
         val initialMillis = state.dossier?.dateRdv?.let {
             runCatching { java.time.LocalDate.parse(it).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli() }.getOrNull()
         }
-        val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialMillis)
+        val todayMillis = remember {
+            java.time.LocalDate.now().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = initialMillis,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis >= todayMillis
+            }
+        )
         AlertDialog(
             onDismissRequest = { showRdvDialog = false },
-            title = { Text(if (state.dossier?.dateRdv == null) "Prendre RDV" else "Reporter le RDV") },
+            title = { Text("Reporter visite") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -702,7 +710,7 @@ fun DossierDetailScreen(
                                     ) {
                                         Icon(Icons.Default.Event, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text(if (dateRdv == null) "Prendre RDV" else "Reporter le RDV")
+                                        Text("Reporter visite")
                                     }
                                 }
                             }
