@@ -14,8 +14,8 @@ android {
         applicationId = "com.ma.sms.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 84
-        versionName = "1.1.82"
+        versionCode = 85
+        versionName = "1.1.83"
         manifestPlaceholders["appAuthRedirectScheme"] = "com.ma.sms.android"
     }
 
