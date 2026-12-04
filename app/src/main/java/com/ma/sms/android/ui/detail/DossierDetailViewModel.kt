@@ -285,6 +285,9 @@ class DossierDetailViewModel(
                         isPlanningRdv = false,
                         uploadSuccess = "RDV fixé au $dateRdv."
                     )
+                    // Retour a la liste : elle se rafraichit automatiquement sur ON_RESUME
+                    // (DossierListScreen) et le dossier disparait jusqu'a la date du RDV.
+                    _navigateBack.emit(Unit)
                 }
                 .onFailure {
                     val msg = it.message?.takeIf { m -> m.isNotBlank() }
