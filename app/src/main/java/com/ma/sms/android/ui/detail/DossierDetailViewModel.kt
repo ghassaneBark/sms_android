@@ -313,9 +313,10 @@ class DossierDetailViewModel(
         }
     }
 
-    // Met la photo en file d'attente durable (Room) : le fichier est deja sur disque (cacheDir),
-    // cet appel garantit qu'il finira par etre televerse (SyncWorker) meme si l'app est tuee avant
-    // que l'utilisateur ne tape "Enregistrer". Declenche aussi une tentative immediate si en ligne.
+    // Met la photo en file d'attente durable (Room) : le fichier est deja sur disque (filesDir,
+    // pas cacheDir - non efface par l'OS sous pression de stockage), cet appel garantit qu'il
+    // finira par etre televerse (SyncWorker) meme si l'app est tuee avant que l'utilisateur ne
+    // tape "Enregistrer". Declenche aussi une tentative immediate si en ligne.
     fun addPendingPhoto(file: File, docType: String) {
         viewModelScope.launch {
             repository.queuePendingUpload(dossierId, file, docType)

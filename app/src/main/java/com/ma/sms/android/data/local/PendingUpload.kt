@@ -6,9 +6,10 @@ import androidx.room.PrimaryKey
 /**
  * File d'attente durable des photos/documents pas encore televerses au backend. Persiste en base
  * locale (Room) pour survivre a un kill du processus par l'OS : la capture photo (deja decouplee
- * de l'upload dans toute l'app) ecrit le fichier sur disque (cacheDir) puis insere une ligne ici,
- * et c'est SyncWorker (WorkManager) qui se charge de l'upload effectif des que la connectivite le
- * permet, meme si l'agent ne rouvre jamais l'app.
+ * de l'upload dans toute l'app) ecrit le fichier sur disque (filesDir - jamais cacheDir, que l'OS
+ * peut vider sous pression de stockage sans prevenir l'app, cf. incident dossier 910 decembre
+ * 2026) puis insere une ligne ici, et c'est SyncWorker (WorkManager) qui se charge de l'upload
+ * effectif des que la connectivite le permet, meme si l'agent ne rouvre jamais l'app.
  */
 @Entity(tableName = "pending_uploads")
 data class PendingUpload(

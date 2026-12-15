@@ -354,7 +354,12 @@ fun CameraCaptureScreen(
                     val capture = imageCapture ?: return@FloatingActionButton
                     isCapturing = true
                     val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.getDefault()).format(Date())
-                    val file = File(context.cacheDir, "photo_${timestamp}.jpg")
+                    // filesDir (pas cacheDir) : cette photo peut rester en file d'attente locale
+                    // (PendingUpload) plusieurs jours avant envoi si l'agent ne confirme pas tout
+                    // de suite - cacheDir peut etre vide par l'OS sous pression de stockage sans
+                    // prevenir l'app, ce qui a deja cause une perte de photos (incident dossier
+                    // 910, decembre 2026).
+                    val file = File(context.filesDir, "photo_${timestamp}.jpg")
                     val outputOptions = ImageCapture.OutputFileOptions.Builder(file).build()
                     capture.takePicture(
                         outputOptions,
