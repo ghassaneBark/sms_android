@@ -28,6 +28,16 @@ interface PendingUploadDao {
     @Query("UPDATE pending_uploads SET confirmed = 1 WHERE dossierId = :dossierId")
     suspend fun confirmForDossier(dossierId: Long)
 
+    /**
+     * Marque ces lignes comme deja en cours d'envoi (upload immediat depuis l'ecran, declenche par
+     * "Valider") AVANT meme de lancer la requete reseau : SyncWorker, reveille par ce meme
+     * "Valider" (cf. confirmForDossier + SyncScheduler.enqueue), ignore les lignes UPLOADING
+     * (getAllPendingOrFailed ne reprend que PENDING/FAILED) - sans ce marquage prealable, les deux
+     * chemins pouvaient tenter d'envoyer la meme photo en parallele et creer un doublon en base.
+     */
+    @Query("UPDATE pending_uploads SET status = 'UPLOADING' WHERE id IN (:ids)")
+    suspend fun markUploading(ids: List<Long>)
+
     @Query("UPDATE pending_uploads SET status = :status, retryCount = :retryCount, lastError = :lastError WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, retryCount: Int, lastError: String?)
 

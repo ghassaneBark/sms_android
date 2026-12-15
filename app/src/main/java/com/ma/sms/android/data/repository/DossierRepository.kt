@@ -213,6 +213,13 @@ class DossierRepository(
 
     suspend fun deletePendingUpload(id: Long) = pendingUploadDao.delete(id)
 
+    /** cf. PendingUploadDao.markUploading : a appeler avant de lancer l'upload immediat depuis l'UI. */
+    suspend fun markUploading(ids: List<Long>) = pendingUploadDao.markUploading(ids)
+
+    /** Upload immediat echoue : remet la ligne a PENDING pour que SyncWorker la reprenne plus tard. */
+    suspend fun resetToPendingAfterFailedUpload(id: Long, retryCount: Int, lastError: String?) =
+        pendingUploadDao.updateStatus(id, PendingUploadStatus.PENDING, retryCount, lastError)
+
     // --- Cache local de la liste des dossiers (offline-first) ---
 
     suspend fun cacheDossierList(dossiers: List<Dossier>) {

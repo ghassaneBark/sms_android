@@ -104,6 +104,10 @@ class DossierContributeViewModel(
             // Confirme la file d'attente AVANT la tentative immediate : si celle-ci echoue faute
             // de reseau, SyncWorker saura qu'il est autorise a reprendre ces photos tout seul.
             repository.confirmPendingUploads(dossierId)
+            // cf. DossierDetailViewModel.validateAndUpload : evite que SyncWorker (reveille par
+            // confirmPendingUploads ci-dessus) ne retente en parallele les memes photos et cree des
+            // doublons en base.
+            repository.markUploading(pending.map { it.id })
             val semaphore = Semaphore(MAX_CONCURRENT_PHOTO_UPLOADS)
             val results = pending.map { upload ->
                 async(Dispatchers.IO) {
@@ -112,6 +116,9 @@ class DossierContributeViewModel(
                             .onSuccess {
                                 File(upload.localFilePath).delete()
                                 repository.deletePendingUpload(upload.id)
+                            }
+                            .onFailure {
+                                repository.resetToPendingAfterFailedUpload(upload.id, upload.retryCount, it.message)
                             }
                     }
                 }

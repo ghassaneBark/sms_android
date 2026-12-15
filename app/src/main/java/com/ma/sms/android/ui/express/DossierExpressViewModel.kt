@@ -499,6 +499,10 @@ class DossierExpressViewModel(
     // SyncWorker la reprendra en arriere-plan (pas de logique de retry dupliquee ici).
     private suspend fun uploadPendingPhotos(dossierId: Long, pending: List<PendingUpload>): UploadOutcome {
         if (pending.isEmpty()) return UploadOutcome(0, 0)
+        // cf. DossierDetailViewModel.validateAndUpload : evite que SyncWorker (reveille par
+        // confirmPendingUploads, appele juste avant par le caller) ne retente en parallele les
+        // memes photos et cree des doublons en base.
+        repository.markUploading(pending.map { it.id })
         val semaphore = Semaphore(MAX_CONCURRENT_PHOTO_UPLOADS)
         val results = kotlinx.coroutines.coroutineScope {
             pending.map { upload ->
@@ -508,6 +512,9 @@ class DossierExpressViewModel(
                             .onSuccess {
                                 File(upload.localFilePath).delete()
                                 repository.deletePendingUpload(upload.id)
+                            }
+                            .onFailure {
+                                repository.resetToPendingAfterFailedUpload(upload.id, upload.retryCount, it.message)
                             }
                     }
                 }

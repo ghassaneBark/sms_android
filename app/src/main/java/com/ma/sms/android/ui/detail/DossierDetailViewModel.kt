@@ -344,6 +344,11 @@ class DossierDetailViewModel(
             // Confirme la file d'attente AVANT la tentative immediate : si celle-ci echoue faute
             // de reseau, SyncWorker saura qu'il est autorise a reprendre ces photos tout seul.
             repository.confirmPendingUploads(dossierId)
+            // Marque ces lignes UPLOADING tout de suite, avant meme de lancer les requetes reseau :
+            // SyncWorker vient d'etre reveille par confirmPendingUploads ci-dessus et ne reprend que
+            // les lignes PENDING/FAILED, donc sans ce marquage il pouvait tenter d'envoyer les memes
+            // photos en parallele de cette boucle et creer des doublons en base.
+            repository.markUploading(pending.map { it.id })
             val semaphore = Semaphore(MAX_CONCURRENT_PHOTO_UPLOADS)
             val results = pending.map { upload ->
                 async(Dispatchers.IO) {
@@ -353,8 +358,11 @@ class DossierDetailViewModel(
                                 File(upload.localFilePath).delete()
                                 repository.deletePendingUpload(upload.id)
                             }
-                        // En cas d'echec : on ne touche pas a la ligne Room, elle reste PENDING et
-                        // sera reprise par SyncWorker (pas besoin de dupliquer sa logique de retry ici).
+                            .onFailure {
+                                // Remet a PENDING (plutot que de laisser UPLOADING, qui bloquerait
+                                // definitivement toute reprise) : SyncWorker la reprendra plus tard.
+                                repository.resetToPendingAfterFailedUpload(upload.id, upload.retryCount, it.message)
+                            }
                     }
                 }
             }.awaitAll()
