@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ma.sms.android.data.model.Dossier
 import com.ma.sms.android.data.repository.DossierRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
@@ -38,6 +39,9 @@ data class DossierSearchUiState(
     val eligibleDossiers: List<Dossier> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
+    // Dernier rafraichissement echoue alors qu'un cache est affiche : les etats visibles peuvent
+    // etre perimes, l'ecran doit le dire (sinon l'agent croit voir l'etat actuel).
+    val isStale: Boolean = false,
     val selectedDossier: Dossier? = null
 )
 
@@ -56,16 +60,20 @@ class DossierSearchViewModel(private val repository: DossierRepository) : ViewMo
                 _uiState.value = _uiState.value.copy(eligibleDossiers = eligible)
             }
         }
-        loadDossiers()
+        // Pas de loadDossiers() ici : DossierSearchScreen le declenche a chaque ON_RESUME (ouverture,
+        // retour depuis un dossier, retour au premier plan).
     }
 
+    private var loadJob: Job? = null
+
     fun loadDossiers() {
-        viewModelScope.launch {
+        if (loadJob?.isActive == true) return
+        loadJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, error = null)
             repository.searchAllDossiersInAntenne()
                 .onSuccess { dossiers ->
                     repository.cacheAntenneDossierList(dossiers)
-                    _uiState.value = _uiState.value.copy(isLoading = false)
+                    _uiState.value = _uiState.value.copy(isLoading = false, isStale = false)
                 }
                 .onFailure { throwable ->
                     // La permission dossiers.view_all_readonly peut ne pas encore etre accordee au
@@ -78,6 +86,7 @@ class DossierSearchViewModel(private val repository: DossierRepository) : ViewMo
                     // Pas d'ecran d'erreur bloquant si on a deja quelque chose en cache a montrer.
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
+                        isStale = _uiState.value.eligibleDossiers.isNotEmpty(),
                         error = if (_uiState.value.eligibleDossiers.isEmpty()) message else null
                     )
                 }
