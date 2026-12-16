@@ -14,6 +14,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.navArgument
+import com.ma.sms.android.update.UpdateDialog
 import com.ma.sms.android.SmsApplication
 import com.ma.sms.android.ui.agenda.AgendaScreen
 import com.ma.sms.android.ui.detail.DossierDetailScreen
@@ -64,6 +65,7 @@ fun NavGraph(
 
     NavHost(navController = navController, startDestination = startDestination) {
         composable(Screen.Login.route) {
+            UpdateDialog(app.appUpdater)
             LoginScreen(
                 authManager = app.authManager,
                 onLoginSuccess = {
@@ -75,6 +77,7 @@ fun NavGraph(
         }
 
         composable(Screen.DossierList.route) {
+            UpdateDialog(app.appUpdater)
             DossierListScreen(
                 repository = app.dossierRepository,
                 onDossierClick = { dossier ->

@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- Mise a jour de l'app depuis l'app (cf. update/AppUpdater). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+
     <application
         android:name=".SmsApplication"
         android:allowBackup="false"
@@ -45,6 +49,10 @@
                 <data android:scheme="com.ma.sms.android" android:host="callback" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <service
             android:name=".SmsFirebaseMessagingService"
