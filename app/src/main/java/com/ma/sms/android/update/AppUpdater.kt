@@ -1,10 +1,7 @@
 package com.ma.sms.android.update
 
-import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
-import android.os.Build
 import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.google.gson.Gson
@@ -15,7 +12,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -35,15 +31,11 @@ sealed interface UpdateState {
 
 /**
  * Mise a jour de l'app depuis l'app : compare la version installee a celle publiee sur le serveur,
- * telecharge l'APK et l'installe via PackageInstaller. Android verifie lui-meme que l'APK porte la
- * meme signature. Les photos en attente (Room + filesDir) survivent a une mise a jour.
+ * telecharge l'APK et ouvre l'installateur d'Android, qui verifie lui-meme que l'APK porte la meme
+ * signature. Les photos en attente (Room + filesDir) survivent a une mise a jour.
  *
- * Android 12+ : installation sans confirmation quand le systeme l'accepte ; sinon (et sur les
- * versions anterieures) le systeme affiche sa propre confirmation, cf. UpdateInstallReceiver.
- *
- * Certains telephones n'aboutissent pas par cette voie. La tentative et sa cause d'echec sont donc
- * gardees sur disque (l'app peut etre fermee avant la reponse d'Android) : si l'ancienne version
- * tourne encore apres une tentative, la suivante passe par l'installateur classique d'Android.
+ * L'installation silencieuse (session PackageInstaller) a ete essayee puis retiree : elle echouait
+ * au premier essai sur un vrai telephone, alors que l'installateur d'Android aboutit.
  */
 class AppUpdater(private val context: Context) {
 
@@ -61,17 +53,10 @@ class AppUpdater(private val context: Context) {
 
     private var postponedAt = 0L
 
-    private val prefs = context.getSharedPreferences("app_update", Context.MODE_PRIVATE)
-
-    /** Vrai si cette version a deja ete tentee sans succes (sinon l'app ne la proposerait plus). */
-    fun alreadyTried(version: PublishedVersion): Boolean =
-        prefs.getLong(KEY_TRIED_VERSION, 0L) == version.versionCode
-
-    /** Cause donnee par Android a la derniere tentative, si elle est connue. */
-    val lastError: String? get() = prefs.getString(KEY_LAST_ERROR, null)
-
     /** Silencieux en cas d'echec (hors ligne, fichier absent) : ne doit jamais gener l'agent. */
     fun check() {
+        // Retour dans l'ancienne version apres l'ouverture de l'installateur : l'agent a annule.
+        (_state.value as? UpdateState.Installing)?.let { _state.value = UpdateState.Available(it.version) }
         if (_state.value !is UpdateState.None) return
         if (System.currentTimeMillis() - postponedAt < POSTPONE_MS) return
         scope.launch {
@@ -107,33 +92,26 @@ class AppUpdater(private val context: Context) {
         _state.value = UpdateState.Downloading(version, 0)
         scope.launch {
             val apk = File(context.cacheDir, APK_NAME)
-            var keepApk = false
             try {
-                download(apk) { _state.value = UpdateState.Downloading(version, it) }
-                checkApk(apk)
-                _state.value = UpdateState.Installing(version)
-                if (alreadyTried(version)) {
-                    // Lu par l'installateur apres coup : ne pas supprimer le fichier ici.
-                    keepApk = true
-                    openSystemInstaller(apk)
-                } else {
-                    // commit() et non apply() : Android peut tuer l'app des l'installation lancee.
-                    prefs.edit().putLong(KEY_TRIED_VERSION, version.versionCode).remove(KEY_LAST_ERROR).commit()
-                    install(apk)
+                // Deja telecharge (installation annulee puis reprise) : inutile de recommencer.
+                if (versionCodeOf(apk) != version.versionCode) {
+                    download(apk) { _state.value = UpdateState.Downloading(version, it) }
+                    check((versionCodeOf(apk) ?: 0L) > BuildConfig.VERSION_CODE) {
+                        "Le fichier de mise à jour reçu n'est pas valide."
+                    }
                 }
+                _state.value = UpdateState.Installing(version)
+                // Le fichier est lu par l'installateur apres coup : ne pas le supprimer ici.
+                openSystemInstaller(apk)
             } catch (e: IOException) {
                 fail("Téléchargement interrompu. Vérifiez votre connexion puis réessayez.")
             } catch (e: Exception) {
                 fail(e.message ?: "La mise à jour a échoué.")
-            } finally {
-                if (!keepApk) apk.delete()
             }
         }
     }
 
-    /** Appele par UpdateInstallReceiver. */
-    internal fun fail(message: String) {
-        prefs.edit().putString(KEY_LAST_ERROR, message).commit()
+    private fun fail(message: String) {
         val version = when (val current = _state.value) {
             is UpdateState.Downloading -> current.version
             is UpdateState.Installing -> current.version
@@ -169,13 +147,11 @@ class AppUpdater(private val context: Context) {
         }
     }
 
-    private fun checkApk(apk: File) {
-        val info = context.packageManager.getPackageArchiveInfo(apk.path, 0)
-        check(
-            info != null && info.packageName == context.packageName &&
-                PackageInfoCompat.getLongVersionCode(info) > BuildConfig.VERSION_CODE
-        ) { "Le fichier de mise à jour reçu n'est pas valide." }
-    }
+    /** Version de l'APK telecharge, ou null s'il est absent, incomplet ou d'une autre app. */
+    private fun versionCodeOf(apk: File): Long? =
+        context.packageManager.getPackageArchiveInfo(apk.path, 0)
+            ?.takeIf { it.packageName == context.packageName }
+            ?.let { PackageInfoCompat.getLongVersionCode(it) }
 
     private fun openSystemInstaller(apk: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", apk)
@@ -186,38 +162,8 @@ class AppUpdater(private val context: Context) {
         )
     }
 
-    private suspend fun install(apk: File) = withContext(Dispatchers.IO) {
-        val installer = context.packageManager.packageInstaller
-        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
-            setAppPackageName(context.packageName)
-            setSize(apk.length())
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
-            }
-        }
-        val sessionId = installer.createSession(params)
-        try {
-            installer.openSession(sessionId).use { session ->
-                session.openWrite("app", 0, apk.length()).use { output ->
-                    apk.inputStream().use { it.copyTo(output) }
-                    session.fsync(output)
-                }
-                // MUTABLE requis : le systeme y ajoute le statut et l'ecran de confirmation.
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-                val intent = Intent(context, UpdateInstallReceiver::class.java)
-                session.commit(PendingIntent.getBroadcast(context, sessionId, intent, flags).intentSender)
-            }
-        } catch (e: Exception) {
-            runCatching { installer.abandonSession(sessionId) }
-            throw e
-        }
-    }
-
     private companion object {
         const val APK_NAME = "update.apk"
-        const val KEY_TRIED_VERSION = "tried_version_code"
-        const val KEY_LAST_ERROR = "last_error"
         const val VERSION_URL = "${BuildConfig.BASE_URL}/downloads/sms-agent-terrain.json"
         const val APK_URL = "${BuildConfig.BASE_URL}/downloads/sms-agent-terrain.apk"
         // "Plus tard" : ne repropose pas a chaque retour sur l'ecran, mais sans laisser trainer.
