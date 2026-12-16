@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import androidx.core.content.FileProvider
 import androidx.core.content.pm.PackageInfoCompat
 import com.google.gson.Gson
 import com.ma.sms.android.BuildConfig
@@ -39,6 +40,10 @@ sealed interface UpdateState {
  *
  * Android 12+ : installation sans confirmation quand le systeme l'accepte ; sinon (et sur les
  * versions anterieures) le systeme affiche sa propre confirmation, cf. UpdateInstallReceiver.
+ *
+ * Certains telephones n'aboutissent pas par cette voie. La tentative et sa cause d'echec sont donc
+ * gardees sur disque (l'app peut etre fermee avant la reponse d'Android) : si l'ancienne version
+ * tourne encore apres une tentative, la suivante passe par l'installateur classique d'Android.
  */
 class AppUpdater(private val context: Context) {
 
@@ -56,6 +61,15 @@ class AppUpdater(private val context: Context) {
 
     private var postponedAt = 0L
 
+    private val prefs = context.getSharedPreferences("app_update", Context.MODE_PRIVATE)
+
+    /** Vrai si cette version a deja ete tentee sans succes (sinon l'app ne la proposerait plus). */
+    fun alreadyTried(version: PublishedVersion): Boolean =
+        prefs.getLong(KEY_TRIED_VERSION, 0L) == version.versionCode
+
+    /** Cause donnee par Android a la derniere tentative, si elle est connue. */
+    val lastError: String? get() = prefs.getString(KEY_LAST_ERROR, null)
+
     /** Silencieux en cas d'echec (hors ligne, fichier absent) : ne doit jamais gener l'agent. */
     fun check() {
         if (_state.value !is UpdateState.None) return
@@ -70,6 +84,9 @@ class AppUpdater(private val context: Context) {
             }.getOrNull() ?: return@launch
             if (published.versionCode > BuildConfig.VERSION_CODE) {
                 _state.compareAndSet(UpdateState.None, UpdateState.Available(published))
+            } else {
+                // A jour : l'APK laisse pour l'installateur classique ne sert plus.
+                File(context.cacheDir, APK_NAME).delete()
             }
         }
     }
@@ -89,24 +106,34 @@ class AppUpdater(private val context: Context) {
         }
         _state.value = UpdateState.Downloading(version, 0)
         scope.launch {
-            val apk = File(context.cacheDir, "update.apk")
+            val apk = File(context.cacheDir, APK_NAME)
+            var keepApk = false
             try {
                 download(apk) { _state.value = UpdateState.Downloading(version, it) }
                 checkApk(apk)
                 _state.value = UpdateState.Installing(version)
-                install(apk)
+                if (alreadyTried(version)) {
+                    // Lu par l'installateur apres coup : ne pas supprimer le fichier ici.
+                    keepApk = true
+                    openSystemInstaller(apk)
+                } else {
+                    // commit() et non apply() : Android peut tuer l'app des l'installation lancee.
+                    prefs.edit().putLong(KEY_TRIED_VERSION, version.versionCode).remove(KEY_LAST_ERROR).commit()
+                    install(apk)
+                }
             } catch (e: IOException) {
                 fail("Téléchargement interrompu. Vérifiez votre connexion puis réessayez.")
             } catch (e: Exception) {
                 fail(e.message ?: "La mise à jour a échoué.")
             } finally {
-                apk.delete()
+                if (!keepApk) apk.delete()
             }
         }
     }
 
     /** Appele par UpdateInstallReceiver. */
     internal fun fail(message: String) {
+        prefs.edit().putString(KEY_LAST_ERROR, message).commit()
         val version = when (val current = _state.value) {
             is UpdateState.Downloading -> current.version
             is UpdateState.Installing -> current.version
@@ -150,6 +177,15 @@ class AppUpdater(private val context: Context) {
         ) { "Le fichier de mise à jour reçu n'est pas valide." }
     }
 
+    private fun openSystemInstaller(apk: File) {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.provider", apk)
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        )
+    }
+
     private suspend fun install(apk: File) = withContext(Dispatchers.IO) {
         val installer = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -179,6 +215,9 @@ class AppUpdater(private val context: Context) {
     }
 
     private companion object {
+        const val APK_NAME = "update.apk"
+        const val KEY_TRIED_VERSION = "tried_version_code"
+        const val KEY_LAST_ERROR = "last_error"
         const val VERSION_URL = "${BuildConfig.BASE_URL}/downloads/sms-agent-terrain.json"
         const val APK_URL = "${BuildConfig.BASE_URL}/downloads/sms-agent-terrain.apk"
         // "Plus tard" : ne repropose pas a chaque retour sur l'ecran, mais sans laisser trainer.

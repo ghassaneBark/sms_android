@@ -61,6 +61,10 @@ fun UpdateDialog(updater: AppUpdater) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("La version ${current.version.versionName} est disponible (vous avez la ${BuildConfig.VERSION_NAME}).")
+                    if (updater.alreadyTried(current.version)) {
+                        Text("La tentative précédente n'a pas abouti" + (updater.lastError?.let { " : $it" } ?: "."))
+                        Text("Cette fois, l'écran d'installation d'Android va s'ouvrir : touchez « Mettre à jour » ou « Installer » et attendez la fin.")
+                    }
                     Text("L'application se fermera à la fin de l'installation : rouvrez-la ensuite. Vos photos en attente sont conservées.")
                     if (!updater.canInstall()) {
                         Text("Android va d'abord vous demander d'autoriser cette application à installer des mises à jour : activez l'option, puis revenez en arrière.")
@@ -79,7 +83,7 @@ fun UpdateDialog(updater: AppUpdater) {
         is UpdateState.Installing -> AlertDialog(
             onDismissRequest = {},
             title = { Text("Installation…") },
-            text = { Text("L'application va se fermer. Rouvrez-la ensuite.") },
+            text = { Text("Si Android affiche une demande, acceptez-la. N'ouvrez pas et ne fermez pas l'application avant la fin.") },
             // Echappatoire si l'ecran de confirmation d'Android a ete ferme sans reponse.
             confirmButton = { TextButton(onClick = { updater.postpone() }) { Text("Fermer") } }
         )
