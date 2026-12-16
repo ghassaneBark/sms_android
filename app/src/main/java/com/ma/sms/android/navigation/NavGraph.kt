@@ -166,7 +166,14 @@ fun NavGraph(
                         // mission", pas l'ecran de contribution limite reserve aux dossiers d'un
                         // collegue.
                         val currentUserId = JwtUtils.extractUserId(app.tokenManager.accessToken)
+                        // ... et uniquement tant que le dossier est reellement dans une phase agent
+                        // terrain : agentTerrainUserId reste renseigne apres "Fin de mission", or
+                        // l'ecran detail deduit le type de photo de l'etat du dossier et retombe
+                        // sur "avant reparation" hors phase, type que le backend refuse (403) -
+                        // cf. dossiers 910/1416 le 05/12/2026. Hors phase, l'ecran de contribution
+                        // (phase choisie explicitement) est le bon chemin.
                         val isOwnMission = currentUserId != null &&
+                            dossier.etat in AGENT_TERRAIN_PHASE_STATES &&
                             (dossier.agentTerrainUserId == currentUserId || dossier.assignedUserId == currentUserId)
                         if (isOwnMission) {
                             navController.navigate(Screen.DossierDetail.buildRoute(dossier.id))
@@ -205,3 +212,11 @@ fun NavGraph(
         }
     }
 }
+
+// Etats ou le dossier est effectivement en cours de mission agent terrain (avant / en cours /
+// apres reparation) - memes valeurs que AGENT_TERRAIN_STATES cote DossierDetailScreen.
+private val AGENT_TERRAIN_PHASE_STATES = setOf(
+    "AFFECTATION_AGENT_TERRAIN",
+    "ATTENTE_EXPERTISE_SR",
+    "ATTENTE_PHOTO_FIN_REPARATION"
+)
