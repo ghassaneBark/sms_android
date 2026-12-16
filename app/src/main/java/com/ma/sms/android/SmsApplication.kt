@@ -157,6 +157,6 @@ class SmsApplication : Application(), Configuration.Provider {
     // Configuration.Provider et bascule sur l'init a la demande).
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
-            .setWorkerFactory(SmsWorkerFactory(dossierRepository, appDatabase.pendingUploadDao()))
+            .setWorkerFactory(SmsWorkerFactory(dossierRepository))
             .build()
 }

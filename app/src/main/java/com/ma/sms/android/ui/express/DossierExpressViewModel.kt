@@ -14,10 +14,7 @@ import com.ma.sms.android.data.model.Vehicule
 import com.ma.sms.android.data.repository.DossierRepository
 import com.ma.sms.android.ui.detail.FileToOpen
 import com.ma.sms.android.ui.detail.PendingPhoto
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -25,11 +22,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.io.File
 
-private const val MAX_CONCURRENT_PHOTO_UPLOADS = 4
 private const val MAX_ADVANCE_STATE_ITERATIONS = 10
 
 // --- Types de documents obligatoires avant de pouvoir proposer un forfait (cf. contrat backend) ---
@@ -456,7 +450,7 @@ class DossierExpressViewModel(
             // a jour est asynchrone) : garantit que les photos qu'on vient de transferer/mettre en
             // file ci-dessus sont bien incluses dans cette tentative d'upload immediate.
             val pendingForUpload = repository.observePendingUploads(dossierId).first()
-            val uploadOutcome = uploadPendingPhotos(dossierId, pendingForUpload)
+            val uploadOutcome = uploadPendingPhotos(pendingForUpload)
             refreshDocuments(dossierId)
 
             // Une fois TRAITEMENT_DOSSIER_EXPRESS atteint, "Enregistrer" ne sert qu'a sauvegarder
@@ -497,29 +491,9 @@ class DossierExpressViewModel(
     // Upload immediat (retour visuel dans le resume de saveProgress) de la file d'attente durable :
     // succes -> fichier + ligne Room supprimes ; echec -> ligne laissee telle quelle (PENDING),
     // SyncWorker la reprendra en arriere-plan (pas de logique de retry dupliquee ici).
-    private suspend fun uploadPendingPhotos(dossierId: Long, pending: List<PendingUpload>): UploadOutcome {
+    private suspend fun uploadPendingPhotos(pending: List<PendingUpload>): UploadOutcome {
         if (pending.isEmpty()) return UploadOutcome(0, 0)
-        // cf. DossierDetailViewModel.validateAndUpload : evite que SyncWorker (reveille par
-        // confirmPendingUploads, appele juste avant par le caller) ne retente en parallele les
-        // memes photos et cree des doublons en base.
-        repository.markUploading(pending.map { it.id })
-        val semaphore = Semaphore(MAX_CONCURRENT_PHOTO_UPLOADS)
-        val results = kotlinx.coroutines.coroutineScope {
-            pending.map { upload ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        repository.uploadPhoto(dossierId, File(upload.localFilePath), upload.documentType)
-                            .onSuccess {
-                                File(upload.localFilePath).delete()
-                                repository.deletePendingUpload(upload.id)
-                            }
-                            .onFailure {
-                                repository.resetToPendingAfterFailedUpload(upload.id, upload.retryCount, it.message)
-                            }
-                    }
-                }
-            }.awaitAll()
-        }
+        val results = repository.sendPendingUploadsNow(pending)
         val failed = results.filter { it.isFailure }
         val networkFailed = failed.count { it.exceptionOrNull() is java.io.IOException }
         return UploadOutcome(networkFailed = networkFailed, otherFailed = failed.size - networkFailed)

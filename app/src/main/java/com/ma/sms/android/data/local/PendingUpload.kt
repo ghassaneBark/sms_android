@@ -31,6 +31,5 @@ data class PendingUpload(
 /** Valeurs possibles de [PendingUpload.status] (stocke en String, pas d'enum Room ici pour rester simple). */
 object PendingUploadStatus {
     const val PENDING = "PENDING"
-    const val UPLOADING = "UPLOADING"
     const val FAILED = "FAILED"
 }
