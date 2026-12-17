@@ -213,12 +213,18 @@ class DossierRepository(
 
     suspend fun deletePendingUpload(id: Long) = pendingUploadDao.delete(id)
 
-    /** cf. PendingUploadDao.markUploading : a appeler avant de lancer l'upload immediat depuis l'UI. */
-    suspend fun markUploading(ids: List<Long>) = pendingUploadDao.markUploading(ids)
+    private val pendingUploadSender = PendingUploadSender(
+        dao = pendingUploadDao,
+        upload = { uploadPhoto(it.dossierId, File(it.localFilePath), it.documentType) },
+        scheduleSync = { SyncScheduler.enqueue(context) }
+    )
 
-    /** Upload immediat echoue : remet la ligne a PENDING pour que SyncWorker la reprenne plus tard. */
-    suspend fun resetToPendingAfterFailedUpload(id: Long, retryCount: Int, lastError: String?) =
-        pendingUploadDao.updateStatus(id, PendingUploadStatus.PENDING, retryCount, lastError)
+    /** "Valider" : envoi immediat ; ce qui ne part pas reste en file et sera repris par SyncWorker. */
+    suspend fun sendPendingUploadsNow(pending: List<PendingUpload>): List<Result<*>> =
+        pendingUploadSender.sendNow(pending)
+
+    /** Appele par SyncWorker. */
+    suspend fun sendConfirmedPendingUploads() = pendingUploadSender.sendAllConfirmed()
 
     // --- Cache local de la liste des dossiers (offline-first) ---
 

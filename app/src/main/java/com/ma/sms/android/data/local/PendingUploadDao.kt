@@ -21,22 +21,17 @@ interface PendingUploadDao {
      * a autoriser un envoi automatique en arriere-plan, il faut que l'agent ait explicitement
      * tape "Valider" au moins une fois (cf. confirmForDossier).
      */
-    @Query("SELECT * FROM pending_uploads WHERE confirmed = 1 AND (status = 'PENDING' OR status = 'FAILED') ORDER BY id ASC")
-    suspend fun getAllPendingOrFailed(): List<PendingUpload>
+    // Sans filtre sur status : une ligne restee "UPLOADING" (versions 1.1.84 a 1.1.87 interrompues en
+    // plein envoi) doit etre reprise aussi. La protection anti-doublon est dans PendingUploadSender.
+    @Query("SELECT * FROM pending_uploads WHERE confirmed = 1 ORDER BY id ASC")
+    suspend fun getAllConfirmed(): List<PendingUpload>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM pending_uploads WHERE id = :id)")
+    suspend fun exists(id: Long): Boolean
 
     /** Marque toutes les lignes en attente d'un dossier comme confirmees (appui sur "Valider"). */
     @Query("UPDATE pending_uploads SET confirmed = 1 WHERE dossierId = :dossierId")
     suspend fun confirmForDossier(dossierId: Long)
-
-    /**
-     * Marque ces lignes comme deja en cours d'envoi (upload immediat depuis l'ecran, declenche par
-     * "Valider") AVANT meme de lancer la requete reseau : SyncWorker, reveille par ce meme
-     * "Valider" (cf. confirmForDossier + SyncScheduler.enqueue), ignore les lignes UPLOADING
-     * (getAllPendingOrFailed ne reprend que PENDING/FAILED) - sans ce marquage prealable, les deux
-     * chemins pouvaient tenter d'envoyer la meme photo en parallele et creer un doublon en base.
-     */
-    @Query("UPDATE pending_uploads SET status = 'UPLOADING' WHERE id IN (:ids)")
-    suspend fun markUploading(ids: List<Long>)
 
     @Query("UPDATE pending_uploads SET status = :status, retryCount = :retryCount, lastError = :lastError WHERE id = :id")
     suspend fun updateStatus(id: Long, status: String, retryCount: Int, lastError: String?)

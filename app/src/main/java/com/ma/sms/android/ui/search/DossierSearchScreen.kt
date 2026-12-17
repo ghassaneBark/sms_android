@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import com.ma.sms.android.SmsApplication
 import com.ma.sms.android.data.model.Dossier
 import com.ma.sms.android.ui.components.OfflineBanner
@@ -31,6 +34,16 @@ fun DossierSearchScreen(
     val context = LocalContext.current
     val connectivityObserver = remember { (context.applicationContext as SmsApplication).connectivityObserver }
     val isConnected by connectivityObserver.isConnected.collectAsState()
+
+    // Recharge a chaque affichage : l'etat d'un dossier change cote serveur entre deux recherches.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) vm.loadDossiers()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         topBar = {
@@ -54,6 +67,26 @@ fun DossierSearchScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (!isConnected) OfflineBanner()
+            if (state.eligibleDossiers.isNotEmpty()) {
+                if (state.isLoading) {
+                    Text(
+                        "Mise à jour des dossiers…",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                } else if (state.isStale) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Mise à jour impossible : les états affichés peuvent être anciens.",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = { vm.loadDossiers() }) { Text("Réessayer") }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = state.query,
                 onValueChange = vm::updateQuery,

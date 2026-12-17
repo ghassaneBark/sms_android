@@ -7,20 +7,11 @@ import com.ma.sms.android.data.model.DocumentSinistre
 import com.ma.sms.android.data.repository.DossierRepository
 import com.ma.sms.android.ui.detail.FileToOpen
 import com.ma.sms.android.ui.detail.PendingPhoto
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.io.File
-
-// Meme limite de concurrence que DossierDetailViewModel (MAX_CONCURRENT_PHOTO_UPLOADS, prive a ce
-// fichier) : uploads par lot identiques, juste scopes a un agent non assigne au dossier.
-private const val MAX_CONCURRENT_PHOTO_UPLOADS = 4
 
 data class DossierContributeUiState(
     val documents: List<DocumentSinistre> = emptyList(),
@@ -104,25 +95,7 @@ class DossierContributeViewModel(
             // Confirme la file d'attente AVANT la tentative immediate : si celle-ci echoue faute
             // de reseau, SyncWorker saura qu'il est autorise a reprendre ces photos tout seul.
             repository.confirmPendingUploads(dossierId)
-            // cf. DossierDetailViewModel.validateAndUpload : evite que SyncWorker (reveille par
-            // confirmPendingUploads ci-dessus) ne retente en parallele les memes photos et cree des
-            // doublons en base.
-            repository.markUploading(pending.map { it.id })
-            val semaphore = Semaphore(MAX_CONCURRENT_PHOTO_UPLOADS)
-            val results = pending.map { upload ->
-                async(Dispatchers.IO) {
-                    semaphore.withPermit {
-                        repository.uploadPhoto(dossierId, File(upload.localFilePath), upload.documentType)
-                            .onSuccess {
-                                File(upload.localFilePath).delete()
-                                repository.deletePendingUpload(upload.id)
-                            }
-                            .onFailure {
-                                repository.resetToPendingAfterFailedUpload(upload.id, upload.retryCount, it.message)
-                            }
-                    }
-                }
-            }.awaitAll()
+            val results = repository.sendPendingUploadsNow(pending)
             val failed = results.filter { it.isFailure }
             // Un echec par simple absence de reseau n'est pas une vraie erreur : la photo reste en
             // file d'attente durable (Room) et SyncWorker la renverra automatiquement des que la

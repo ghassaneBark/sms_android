@@ -12,6 +12,7 @@ import com.ma.sms.android.data.repository.DossierRepository
 import com.ma.sms.android.data.repository.FcmTokenRepository
 import com.ma.sms.android.sync.SmsWorkerFactory
 import com.ma.sms.android.sync.SyncScheduler
+import com.ma.sms.android.update.AppUpdater
 import com.ma.sms.android.util.ConnectivityObserver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,8 @@ class SmsApplication : Application(), Configuration.Provider {
         private set
     lateinit var appDatabase: AppDatabase
         private set
+    lateinit var appUpdater: AppUpdater
+        private set
 
     // Scope applicatif (pas viewModelScope : doit survivre tant que le process vit, independamment
     // de tout ecran affiche) pour observer la connectivite en continu et re-declencher la sync.
@@ -60,6 +63,7 @@ class SmsApplication : Application(), Configuration.Provider {
         )
         fcmRepository = FcmTokenRepository(apiService)
         connectivityObserver = ConnectivityObserver(this)
+        appUpdater = AppUpdater(this)
 
         // Filet de securite : des que la connectivite revient, on retente la sync de la file
         // d'attente durable (harmless no-op si rien n'est en attente ; enqueueUniqueWork + KEEP
@@ -157,6 +161,6 @@ class SmsApplication : Application(), Configuration.Provider {
     // Configuration.Provider et bascule sur l'init a la demande).
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
-            .setWorkerFactory(SmsWorkerFactory(dossierRepository, appDatabase.pendingUploadDao()))
+            .setWorkerFactory(SmsWorkerFactory(dossierRepository))
             .build()
 }
