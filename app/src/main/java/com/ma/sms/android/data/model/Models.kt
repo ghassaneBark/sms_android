@@ -97,6 +97,31 @@ data class DossierMessageCreateRequest(
     val message: String
 )
 
+// Reclamation signalee depuis l'application (cf. backend ReclamationController, POST
+// api/reclamations, permission "reclamations.gerer").
+data class ReclamationCreateRequest(
+    val dossierId: Long,
+    val origine: String,
+    val canal: String,
+    val motif: String,
+    val priorite: String,
+    val objet: String,
+    val description: String?,
+    val reclamantNom: String?,
+    val reclamantTelephone: String?,
+    val source: String = "MOBILE"
+)
+
+data class ReclamationCreated(
+    val id: Long,
+    val numero: String?
+)
+
+data class CurrentPermissions(
+    val roles: List<String>?,
+    val permissions: List<String>?
+)
+
 data class PhotoRetakeRequest(
     val id: Long,
     val phase: String?,

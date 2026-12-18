@@ -1,5 +1,8 @@
 package com.ma.sms.android.data.api
 
+import com.ma.sms.android.data.model.CurrentPermissions
+import com.ma.sms.android.data.model.ReclamationCreateRequest
+import com.ma.sms.android.data.model.ReclamationCreated
 import com.ma.sms.android.data.model.AgendaDossierItem
 import com.ma.sms.android.data.model.AgentTerrainUser
 import com.ma.sms.android.data.model.Assurance
@@ -122,4 +125,10 @@ interface ApiService {
 
     @POST("api/dossier/{id}/messages")
     suspend fun postDossierMessage(@Path("id") id: Long, @Body body: DossierMessageCreateRequest): DossierMessage
+
+    @POST("api/reclamations")
+    suspend fun createReclamation(@Body body: ReclamationCreateRequest): ReclamationCreated
+
+    @GET("api/admin/role-permissions/me")
+    suspend fun getCurrentPermissions(): CurrentPermissions
 }

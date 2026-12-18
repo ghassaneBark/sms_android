@@ -280,6 +280,7 @@ fun DossierDetailScreen(
     var showRdvDialog by remember { mutableStateOf(false) }
     var rdvCommentaireDraft by remember { mutableStateOf("") }
     var messageDraft by remember { mutableStateOf("") }
+    var showReclamationDialog by remember { mutableStateOf(false) }
     var contactCommentaireDraft by remember { mutableStateOf("") }
     var contactJustificatifFile by remember { mutableStateOf<File?>(null) }
     val contactJustificatifPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -739,6 +740,30 @@ fun DossierDetailScreen(
                             )
                         }
 
+                        if (state.canCreateReclamation) {
+                            OutlinedButton(
+                                onClick = { showReclamationDialog = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                            ) {
+                                Icon(Icons.Default.ReportProblem, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Signaler une réclamation")
+                            }
+                        }
+
+                        if (showReclamationDialog) {
+                            ReclamationDialog(
+                                isSaving = state.isCreatingReclamation,
+                                onDismiss = { showReclamationDialog = false },
+                                onSubmit = { origine, motif, priorite, objet, description, nom, telephone ->
+                                    vm.createReclamation(origine, motif, priorite, objet, description, nom, telephone) {
+                                        showReclamationDialog = false
+                                    }
+                                }
+                            )
+                        }
+
                         DossierMessagesCard(
                             messages = state.messages,
                             isLoading = state.isLoadingMessages,
@@ -754,6 +779,101 @@ fun DossierDetailScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+// --- Reclamation signalee depuis le terrain ---
+private val RECLAMATION_ORIGINES = listOf(
+    "ASSURE" to "Assuré", "GARAGE" to "Garage", "INTERMEDIAIRE" to "Intermédiaire",
+    "ASSURANCE" to "Assurance", "AUTRE" to "Autre"
+)
+private val RECLAMATION_MOTIFS = listOf(
+    "DELAI_TRAITEMENT" to "Délai de traitement", "MONTANT_ACCORD" to "Montant de l'accord",
+    "QUALITE_REPARATION" to "Qualité de la réparation", "COMMUNICATION" to "Communication",
+    "DOCUMENTS" to "Documents", "COMPORTEMENT" to "Comportement", "AUTRE" to "Autre"
+)
+private val RECLAMATION_PRIORITES = listOf("NORMALE" to "Normale", "HAUTE" to "Haute", "URGENTE" to "Urgente")
+
+@Composable
+private fun ReclamationDialog(
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (origine: String, motif: String, priorite: String, objet: String, description: String, nom: String, telephone: String) -> Unit
+) {
+    var origine by remember { mutableStateOf("ASSURE") }
+    var motif by remember { mutableStateOf("DELAI_TRAITEMENT") }
+    var priorite by remember { mutableStateOf("NORMALE") }
+    var objet by remember { mutableStateOf("") }
+    var description by remember { mutableStateOf("") }
+    var nom by remember { mutableStateOf("") }
+    var telephone by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        title = { Text("Signaler une réclamation") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ReclamationChoice("Origine", RECLAMATION_ORIGINES, origine) { origine = it }
+                ReclamationChoice("Motif", RECLAMATION_MOTIFS, motif) { motif = it }
+                Text("Priorité", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RECLAMATION_PRIORITES.forEach { (code, label) ->
+                        FilterChip(selected = priorite == code, onClick = { priorite = code }, label = { Text(label) })
+                    }
+                }
+                OutlinedTextField(
+                    value = objet, onValueChange = { objet = it.take(255) },
+                    label = { Text("Objet *") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = description, onValueChange = { description = it },
+                    label = { Text("Description") }, minLines = 3, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = nom, onValueChange = { nom = it.take(200) },
+                    label = { Text("Nom du réclamant") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = telephone, onValueChange = { telephone = it.take(50) },
+                    label = { Text("Téléphone du réclamant") }, singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSubmit(origine, motif, priorite, objet, description, nom, telephone) },
+                enabled = !isSaving && objet.isNotBlank()) {
+                if (isSaving) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                } else {
+                    Text("Enregistrer")
+                }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Annuler") } }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReclamationChoice(label: String, options: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = options.firstOrNull { it.first == selected }?.second ?: "",
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier.fillMaxWidth().menuAnchor()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (code, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(code); expanded = false })
             }
         }
     }

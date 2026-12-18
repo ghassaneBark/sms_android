@@ -13,6 +13,9 @@ import com.ma.sms.android.data.local.CachedPhotoRetakeRequests
 import com.ma.sms.android.data.local.PendingUpload
 import com.ma.sms.android.data.local.PendingUploadDao
 import com.ma.sms.android.data.local.PendingUploadStatus
+import com.ma.sms.android.data.model.CurrentPermissions
+import com.ma.sms.android.data.model.ReclamationCreateRequest
+import com.ma.sms.android.data.model.ReclamationCreated
 import com.ma.sms.android.data.model.AgendaDossierItem
 import com.ma.sms.android.data.model.AgentTerrainUser
 import com.ma.sms.android.data.model.Assurance
@@ -374,6 +377,19 @@ class DossierRepository(
     }.recoverCatching { throwable ->
         throw extractBusinessMessageOrRethrow(throwable)
     }
+
+    suspend fun createReclamation(request: ReclamationCreateRequest): Result<ReclamationCreated> = runCatching {
+        api.createReclamation(request)
+    }.recoverCatching { throwable ->
+        throw extractBusinessMessageOrRethrow(throwable)
+    }
+
+    /** true si l'utilisateur peut signaler une reclamation (permission "reclamations.gerer"). */
+    suspend fun canCreateReclamation(): Boolean = runCatching {
+        val perms = api.getCurrentPermissions()
+        perms.permissions.orEmpty().contains("reclamations.gerer")
+            || perms.roles.orEmpty().contains("ADMINISTRATEUR")
+    }.getOrDefault(false)
 
     /** Retourne le dernier devis VALIDE pour ce dossier (ou null si absent). */
     suspend fun getLastValidDevis(dossierId: Long): Result<Devis?> = runCatching {

@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ma.sms.android.data.local.PendingUpload
+import com.ma.sms.android.data.model.ReclamationCreateRequest
 import com.ma.sms.android.data.model.AgentTerrainUser
 import com.ma.sms.android.data.model.ContactAssureStatut
 import com.ma.sms.android.data.model.Devis
@@ -50,6 +51,10 @@ data class DossierDetailUiState(
     val messages: List<DossierMessage> = emptyList(),
     val isLoadingMessages: Boolean = false,
     val isSendingMessage: Boolean = false,
+    // Bouton "Signaler une reclamation" : visible seulement avec la permission
+    // "reclamations.gerer" (Administration > Roles & permissions).
+    val canCreateReclamation: Boolean = false,
+    val isCreatingReclamation: Boolean = false,
     // Statut "assure injoignable" (relance telephonique avant prise de photos) : chargé en
     // parallèle du dossier, piloté par DossierDetailViewModel.loadContactAssureStatut/States.
     val contactAssureStatut: ContactAssureStatut? = null,
@@ -83,6 +88,9 @@ class DossierDetailViewModel(
 
     init {
         load()
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(canCreateReclamation = repository.canCreateReclamation())
+        }
         // Remplace l'ancienne liste en memoire : la file d'attente est maintenant durable (Room),
         // donc survit a un kill du process. SyncWorker (WorkManager) la vide en arriere-plan des
         // que la connectivite le permet, meme sans action de l'utilisateur.
@@ -193,6 +201,50 @@ class DossierDetailViewModel(
                         error = "Impossible d'envoyer le message."
                     )
                 }
+        }
+    }
+
+    fun createReclamation(
+        origine: String,
+        motif: String,
+        priorite: String,
+        objet: String,
+        description: String,
+        reclamantNom: String,
+        reclamantTelephone: String,
+        onDone: () -> Unit
+    ) {
+        if (objet.isBlank()) {
+            _uiState.value = _uiState.value.copy(error = "L'objet de la réclamation est obligatoire.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isCreatingReclamation = true, error = null)
+            repository.createReclamation(
+                ReclamationCreateRequest(
+                    dossierId = dossierId,
+                    origine = origine,
+                    canal = "SUR_PLACE",
+                    motif = motif,
+                    priorite = priorite,
+                    objet = objet.trim(),
+                    description = description.trim().ifBlank { null },
+                    reclamantNom = reclamantNom.trim().ifBlank { null },
+                    reclamantTelephone = reclamantTelephone.trim().ifBlank { null }
+                )
+            ).onSuccess {
+                _uiState.value = _uiState.value.copy(
+                    isCreatingReclamation = false,
+                    uploadSuccess = "Réclamation ${it.numero ?: ""} enregistrée.".replace("  ", " ")
+                )
+                onDone()
+            }.onFailure {
+                val msg = it.message?.takeIf { m -> m.isNotBlank() }
+                _uiState.value = _uiState.value.copy(
+                    isCreatingReclamation = false,
+                    error = msg ?: "Impossible d'enregistrer la réclamation (vérifiez la connexion)."
+                )
+            }
         }
     }
 
