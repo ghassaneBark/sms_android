@@ -755,9 +755,10 @@ fun DossierDetailScreen(
                         if (showReclamationDialog) {
                             ReclamationDialog(
                                 isSaving = state.isCreatingReclamation,
+                                responsables = state.responsablesReclamation,
                                 onDismiss = { showReclamationDialog = false },
-                                onSubmit = { origine, motif, priorite, objet, description, nom, telephone ->
-                                    vm.createReclamation(origine, motif, priorite, objet, description, nom, telephone) {
+                                onSubmit = { origine, motif, priorite, objet, description, nom, telephone, responsable ->
+                                    vm.createReclamation(origine, motif, priorite, objet, description, nom, telephone, responsable) {
                                         showReclamationDialog = false
                                     }
                                 }
@@ -799,9 +800,14 @@ private val RECLAMATION_PRIORITES = listOf("NORMALE" to "Normale", "HAUTE" to "H
 @Composable
 private fun ReclamationDialog(
     isSaving: Boolean,
+    responsables: List<com.ma.sms.android.data.model.ResponsableChoix>,
     onDismiss: () -> Unit,
-    onSubmit: (origine: String, motif: String, priorite: String, objet: String, description: String, nom: String, telephone: String) -> Unit
+    onSubmit: (origine: String, motif: String, priorite: String, objet: String, description: String, nom: String, telephone: String, responsable: String) -> Unit
 ) {
+    var responsable by remember { mutableStateOf("") }
+    val choixResponsables = remember(responsables) {
+        listOf("" to "Moi-même (par défaut)") + responsables.map { it.userId to it.nom }
+    }
     var origine by remember { mutableStateOf("ASSURE") }
     var motif by remember { mutableStateOf("DELAI_TRAITEMENT") }
     var priorite by remember { mutableStateOf("NORMALE") }
@@ -820,6 +826,7 @@ private fun ReclamationDialog(
             ) {
                 ReclamationChoice("Origine", RECLAMATION_ORIGINES, origine) { origine = it }
                 ReclamationChoice("Motif", RECLAMATION_MOTIFS, motif) { motif = it }
+                ReclamationChoice("Affecter à", choixResponsables, responsable) { responsable = it }
                 Text("Priorité", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RECLAMATION_PRIORITES.forEach { (code, label) ->
@@ -845,7 +852,7 @@ private fun ReclamationDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSubmit(origine, motif, priorite, objet, description, nom, telephone) },
+            Button(onClick = { onSubmit(origine, motif, priorite, objet, description, nom, telephone, responsable) },
                 enabled = !isSaving && objet.isNotBlank()) {
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)

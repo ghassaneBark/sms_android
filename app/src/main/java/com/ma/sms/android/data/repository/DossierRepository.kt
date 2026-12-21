@@ -384,6 +384,10 @@ class DossierRepository(
         throw extractBusinessMessageOrRethrow(throwable)
     }
 
+    /** Autres personnes de l'antenne du dossier pouvant traiter la reclamation (createur exclu). */
+    suspend fun getResponsablesPossibles(dossierId: Long): List<com.ma.sms.android.data.model.ResponsableChoix> =
+        runCatching { api.getResponsablesPossibles(dossierId) }.getOrDefault(emptyList())
+
     /** true si l'utilisateur peut signaler une reclamation (permission "reclamations.gerer"). */
     suspend fun canCreateReclamation(): Boolean = runCatching {
         val perms = api.getCurrentPermissions()

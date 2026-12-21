@@ -109,7 +109,15 @@ data class ReclamationCreateRequest(
     val description: String?,
     val reclamantNom: String?,
     val reclamantTelephone: String?,
-    val source: String = "MOBILE"
+    val source: String = "MOBILE",
+    // Personne qui traitera la reclamation ; null = le createur.
+    val responsableUserId: String? = null
+)
+
+// Personne a qui une reclamation peut etre affectee (GET api/reclamations/responsables-possibles).
+data class ResponsableChoix(
+    val userId: String,
+    val nom: String
 )
 
 data class ReclamationCreated(

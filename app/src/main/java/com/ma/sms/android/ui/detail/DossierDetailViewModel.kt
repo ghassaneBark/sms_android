@@ -55,6 +55,7 @@ data class DossierDetailUiState(
     // "reclamations.gerer" (Administration > Roles & permissions).
     val canCreateReclamation: Boolean = false,
     val isCreatingReclamation: Boolean = false,
+    val responsablesReclamation: List<com.ma.sms.android.data.model.ResponsableChoix> = emptyList(),
     // Statut "assure injoignable" (relance telephonique avant prise de photos) : chargé en
     // parallèle du dossier, piloté par DossierDetailViewModel.loadContactAssureStatut/States.
     val contactAssureStatut: ContactAssureStatut? = null,
@@ -89,7 +90,11 @@ class DossierDetailViewModel(
     init {
         load()
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(canCreateReclamation = repository.canCreateReclamation())
+            val canCreate = repository.canCreateReclamation()
+            _uiState.value = _uiState.value.copy(canCreateReclamation = canCreate)
+            if (canCreate) {
+                _uiState.value = _uiState.value.copy(responsablesReclamation = repository.getResponsablesPossibles(dossierId))
+            }
         }
         // Remplace l'ancienne liste en memoire : la file d'attente est maintenant durable (Room),
         // donc survit a un kill du process. SyncWorker (WorkManager) la vide en arriere-plan des
@@ -212,6 +217,7 @@ class DossierDetailViewModel(
         description: String,
         reclamantNom: String,
         reclamantTelephone: String,
+        responsableUserId: String?,
         onDone: () -> Unit
     ) {
         if (objet.isBlank()) {
@@ -230,7 +236,8 @@ class DossierDetailViewModel(
                     objet = objet.trim(),
                     description = description.trim().ifBlank { null },
                     reclamantNom = reclamantNom.trim().ifBlank { null },
-                    reclamantTelephone = reclamantTelephone.trim().ifBlank { null }
+                    reclamantTelephone = reclamantTelephone.trim().ifBlank { null },
+                    responsableUserId = responsableUserId?.ifBlank { null }
                 )
             ).onSuccess {
                 _uiState.value = _uiState.value.copy(

@@ -129,6 +129,9 @@ interface ApiService {
     @POST("api/reclamations")
     suspend fun createReclamation(@Body body: ReclamationCreateRequest): ReclamationCreated
 
+    @GET("api/reclamations/responsables-possibles")
+    suspend fun getResponsablesPossibles(@Query("dossierId") dossierId: Long): List<com.ma.sms.android.data.model.ResponsableChoix>
+
     @GET("api/admin/role-permissions/me")
     suspend fun getCurrentPermissions(): CurrentPermissions
 }
