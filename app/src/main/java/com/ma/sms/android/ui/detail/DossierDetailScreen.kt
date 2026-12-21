@@ -847,7 +847,7 @@ private fun ReclamationDialog(
                     }
                 }
                 ReclamationChoice("Affecter à *", choixResponsables, responsable) { responsable = it }
-                if (choixResponsables.isEmpty()) {
+                if (responsables.isEmpty()) {
                     Text(
                         "Aucune personne de l'antenne ne peut traiter les réclamations : contactez votre administrateur.",
                         color = MaterialTheme.colorScheme.error,
