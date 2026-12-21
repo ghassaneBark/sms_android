@@ -805,9 +805,9 @@ private fun ReclamationDialog(
     onSubmit: (origine: String, motif: String, priorite: String, objet: String, description: String, nom: String, telephone: String, responsable: String) -> Unit
 ) {
     var responsable by remember { mutableStateOf("") }
-    val choixResponsables = remember(responsables) {
-        listOf("" to "Moi-même (par défaut)") + responsables.map { it.userId to it.nom }
-    }
+    // L'agent terrain ne traite pas les reclamations dans l'application : il choisit
+    // obligatoirement la personne qui la traitera (pas d'option "Moi-meme").
+    val choixResponsables = remember(responsables) { responsables.map { it.userId to it.nom } }
     var origine by remember { mutableStateOf("ASSURE") }
     var motif by remember { mutableStateOf("DELAI_TRAITEMENT") }
     var priorite by remember { mutableStateOf("NORMALE") }
@@ -826,7 +826,16 @@ private fun ReclamationDialog(
             ) {
                 ReclamationChoice("Origine", RECLAMATION_ORIGINES, origine) { origine = it }
                 ReclamationChoice("Motif", RECLAMATION_MOTIFS, motif) { motif = it }
-                ReclamationChoice("Affecter à", choixResponsables, responsable) { responsable = it }
+                ReclamationChoice("Affecter à *", choixResponsables, responsable) { responsable = it }
+                if (choixResponsables.isEmpty()) {
+                    Text(
+                        "Aucune personne de l'antenne ne peut traiter les réclamations : contactez votre administrateur.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else if (responsable.isBlank()) {
+                    Text("Choisissez la personne qui traitera la réclamation.", style = MaterialTheme.typography.bodySmall)
+                }
                 Text("Priorité", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     RECLAMATION_PRIORITES.forEach { (code, label) ->
@@ -853,7 +862,7 @@ private fun ReclamationDialog(
         },
         confirmButton = {
             Button(onClick = { onSubmit(origine, motif, priorite, objet, description, nom, telephone, responsable) },
-                enabled = !isSaving && objet.isNotBlank()) {
+                enabled = !isSaving && objet.isNotBlank() && responsable.isNotBlank()) {
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
