@@ -807,7 +807,18 @@ private fun ReclamationDialog(
     var responsable by remember { mutableStateOf("") }
     // L'agent terrain ne traite pas les reclamations dans l'application : il choisit
     // obligatoirement la personne qui la traitera (pas d'option "Moi-meme").
-    val choixResponsables = remember(responsables) { responsables.map { it.userId to it.nom } }
+    var filtreRole by remember { mutableStateOf("") }
+    val choixRoles = remember(responsables) {
+        listOf("" to "Tous les rôles") + responsables.flatMap { it.roles.orEmpty() }
+            .distinctBy { it.code }
+            .sortedBy { it.libelle.lowercase() }
+            .map { it.code to it.libelle }
+    }
+    val choixResponsables = remember(responsables, filtreRole) {
+        responsables
+            .filter { u -> filtreRole.isBlank() || u.roles.orEmpty().any { it.code == filtreRole } }
+            .map { it.userId to it.nom }
+    }
     var origine by remember { mutableStateOf("ASSURE") }
     var motif by remember { mutableStateOf("DELAI_TRAITEMENT") }
     var priorite by remember { mutableStateOf("NORMALE") }
@@ -826,6 +837,15 @@ private fun ReclamationDialog(
             ) {
                 ReclamationChoice("Origine", RECLAMATION_ORIGINES, origine) { origine = it }
                 ReclamationChoice("Motif", RECLAMATION_MOTIFS, motif) { motif = it }
+                ReclamationChoice("Rôle", choixRoles, filtreRole) { role ->
+                    filtreRole = role
+                    // La personne choisie ne doit pas disparaitre de la liste filtree sans le voir.
+                    if (responsable.isNotBlank() && responsables.none { u ->
+                            u.userId == responsable && (role.isBlank() || u.roles.orEmpty().any { it.code == role })
+                        }) {
+                        responsable = ""
+                    }
+                }
                 ReclamationChoice("Affecter à *", choixResponsables, responsable) { responsable = it }
                 if (choixResponsables.isEmpty()) {
                     Text(
