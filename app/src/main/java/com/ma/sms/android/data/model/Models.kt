@@ -111,7 +111,9 @@ data class ReclamationCreateRequest(
     val reclamantTelephone: String?,
     val source: String = "MOBILE",
     // Personne qui traitera la reclamation ; null = le createur.
-    val responsableUserId: String? = null
+    val responsableUserId: String? = null,
+    // aaaa-mm-jj ; remplace l'echeance calculee par le serveur. null = regle selon la priorite.
+    val dateDecheance: String? = null
 )
 
 // Personne a qui une reclamation peut etre affectee (GET api/reclamations/responsables-possibles).

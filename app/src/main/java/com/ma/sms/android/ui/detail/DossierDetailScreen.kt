@@ -757,8 +757,8 @@ fun DossierDetailScreen(
                                 isSaving = state.isCreatingReclamation,
                                 responsables = state.responsablesReclamation,
                                 onDismiss = { showReclamationDialog = false },
-                                onSubmit = { origine, motif, priorite, objet, description, nom, telephone, responsable ->
-                                    vm.createReclamation(origine, motif, priorite, objet, description, nom, telephone, responsable) {
+                                onSubmit = { origine, motif, priorite, objet, description, nom, telephone, responsable, dateDecheance ->
+                                    vm.createReclamation(origine, motif, priorite, objet, description, nom, telephone, responsable, dateDecheance) {
                                         showReclamationDialog = false
                                     }
                                 }
@@ -802,7 +802,7 @@ private fun ReclamationDialog(
     isSaving: Boolean,
     responsables: List<com.ma.sms.android.data.model.ResponsableChoix>,
     onDismiss: () -> Unit,
-    onSubmit: (origine: String, motif: String, priorite: String, objet: String, description: String, nom: String, telephone: String, responsable: String) -> Unit
+    onSubmit: (origine: String, motif: String, priorite: String, objet: String, description: String, nom: String, telephone: String, responsable: String, dateDecheance: String?) -> Unit
 ) {
     var responsable by remember { mutableStateOf("") }
     // L'agent terrain ne traite pas les reclamations dans l'application : il choisit
@@ -826,6 +826,7 @@ private fun ReclamationDialog(
     var description by remember { mutableStateOf("") }
     var nom by remember { mutableStateOf("") }
     var telephone by remember { mutableStateOf("") }
+    var dateDecheance by remember { mutableStateOf<java.time.LocalDate?>(null) }
 
     AlertDialog(
         onDismissRequest = { if (!isSaving) onDismiss() },
@@ -862,6 +863,7 @@ private fun ReclamationDialog(
                         FilterChip(selected = priorite == code, onClick = { priorite = code }, label = { Text(label) })
                     }
                 }
+                DateDecheanceField(dateDecheance) { dateDecheance = it }
                 OutlinedTextField(
                     value = objet, onValueChange = { objet = it.take(255) },
                     label = { Text("Objet *") }, singleLine = true, modifier = Modifier.fillMaxWidth()
@@ -881,7 +883,7 @@ private fun ReclamationDialog(
             }
         },
         confirmButton = {
-            Button(onClick = { onSubmit(origine, motif, priorite, objet, description, nom, telephone, responsable) },
+            Button(onClick = { onSubmit(origine, motif, priorite, objet, description, nom, telephone, responsable, dateDecheance?.toString()) },
                 enabled = !isSaving && objet.isNotBlank() && responsable.isNotBlank()) {
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -892,6 +894,62 @@ private fun ReclamationDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss, enabled = !isSaving) { Text("Annuler") } }
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateDecheanceField(date: java.time.LocalDate?, onChange: (java.time.LocalDate?) -> Unit) {
+    var showPicker by remember { mutableStateOf(false) }
+    // Un champ en lecture seule consomme l'appui : on l'ecoute pour ouvrir le calendrier.
+    val interactions = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    LaunchedEffect(interactions) {
+        interactions.interactions.collect {
+            if (it is androidx.compose.foundation.interaction.PressInteraction.Release) showPicker = true
+        }
+    }
+    OutlinedTextField(
+        value = date?.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")) ?: "",
+        onValueChange = {},
+        readOnly = true,
+        singleLine = true,
+        label = { Text("Date de déchéance") },
+        trailingIcon = {
+            if (date != null) {
+                IconButton(onClick = { onChange(null) }) {
+                    Icon(Icons.Default.Close, contentDescription = "Effacer la date de déchéance")
+                }
+            } else {
+                IconButton(onClick = { showPicker = true }) {
+                    Icon(Icons.Default.DateRange, contentDescription = "Choisir la date de déchéance")
+                }
+            }
+        },
+        interactionSource = interactions,
+        modifier = Modifier.fillMaxWidth()
+    )
+    if (showPicker) {
+        // Le calendrier Material travaille en UTC (minuit) dans les deux sens.
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = date?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = pickerState.selectedDateMillis != null,
+                    onClick = {
+                        pickerState.selectedDateMillis?.let {
+                            onChange(java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate())
+                        }
+                        showPicker = false
+                    }
+                ) { Text("Confirmer") }
+            },
+            dismissButton = { TextButton(onClick = { showPicker = false }) { Text("Annuler") } }
+        ) {
+            DatePicker(state = pickerState, showModeToggle = false)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

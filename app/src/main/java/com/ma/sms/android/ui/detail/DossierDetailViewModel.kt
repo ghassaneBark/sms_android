@@ -218,6 +218,7 @@ class DossierDetailViewModel(
         reclamantNom: String,
         reclamantTelephone: String,
         responsableUserId: String?,
+        dateDecheance: String?,
         onDone: () -> Unit
     ) {
         if (objet.isBlank()) {
@@ -237,7 +238,8 @@ class DossierDetailViewModel(
                     description = description.trim().ifBlank { null },
                     reclamantNom = reclamantNom.trim().ifBlank { null },
                     reclamantTelephone = reclamantTelephone.trim().ifBlank { null },
-                    responsableUserId = responsableUserId?.ifBlank { null }
+                    responsableUserId = responsableUserId?.ifBlank { null },
+                    dateDecheance = dateDecheance
                 )
             ).onSuccess {
                 _uiState.value = _uiState.value.copy(
