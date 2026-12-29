@@ -94,6 +94,16 @@ private val AGENT_TERRAIN_STATES = setOf(
     "ATTENTE_PHOTO_FIN_REPARATION"
 )
 
+// Hors des 3 phases agent terrain, le backend refuse (403) les photos "avant reparation" et les
+// autres pieces : l'ecran detail (ouvert depuis Mes dossiers, l'agenda ou une notification) ne doit
+// donc plus proposer de capture, cf. dossier 2508 le 28/12/2026 (photos prises apres Fin de mission).
+fun captureAutoriseePourEtat(etat: String?): Boolean = etat == null || etat in AGENT_TERRAIN_STATES
+
+// Seules les photos "en cours" / "apres reparation" sont acceptees quel que soit l'etat (contribution).
+fun photoEnvoyablePourEtat(docType: String?, etat: String?): Boolean =
+    captureAutoriseePourEtat(etat) ||
+        resolveAgentTerrainPhaseForDocType(docType) in REPAIR_PHASE_STATES
+
 // Ordre des 3 phases photo agent terrain, avec leur libelle d'affichage : sert a la section
 // "Photos des etapes precedentes" (consultation uniquement, voir PreviousPhasePhotosCard).
 private val AGENT_TERRAIN_PHASE_LABELS = linkedMapOf(
@@ -310,6 +320,7 @@ fun DossierDetailScreen(
 
     fun launchCamera(docType: String) {
         val currentEtat = state.dossier?.etat
+        if (!captureAutoriseePourEtat(currentEtat)) return
         // Si l'angle tape fait partie des angles vehicule requis, on enchaine
         // directement sur tous les angles encore manquants dans la meme session.
         val tappedAngle = VEHICLE_ANGLES.find { angleDocTypeForState(it, currentEtat) == docType }
@@ -351,6 +362,7 @@ fun DossierDetailScreen(
     val requiredAnglesDone = allRequiredAnglesDoneForState(etat, state.documents) ||
         state.pendingPhotoRetakeRequest != null
     val hasPending = state.pendingPhotos.isNotEmpty()
+    val captureAutorisee = captureAutoriseePourEtat(etat)
 
     if (showFinMissionDialog) {
         AlertDialog(
@@ -522,6 +534,9 @@ fun DossierDetailScreen(
                         state.error?.let { ErrorBanner(it) { vm.dismissMessages() } }
                         state.uploadSuccess?.let { SuccessBanner(it) { vm.dismissMessages() } }
                         state.pendingPhotoRetakeRequest?.message?.let { PhotoRetakeBanner(it) }
+                        if (!captureAutorisee) {
+                            WarningBanner("Phase photos terminée. Pour ajouter des photos, demandez une reprise de photos au bureau.")
+                        }
 
                         DossierInfoCard(
                             dossier = state.dossier!!,
@@ -547,7 +562,7 @@ fun DossierDetailScreen(
                         // angles deja valides restent (pas de suppression), seule la capture libre
                         // via "photos supplémentaires" reste proposée tant que la reprise n'est pas
                         // terminée (cf. demande du responsable accord forfait/accord).
-                        if (etat != "ATTENTE_EXPERTISE_SR" && state.pendingPhotoRetakeRequest == null) {
+                        if (captureAutorisee && etat != "ATTENTE_EXPERTISE_SR" && state.pendingPhotoRetakeRequest == null) {
                             CarDiagramCard(
                                 etat = etat,
                                 documents = state.documents,
@@ -561,17 +576,19 @@ fun DossierDetailScreen(
                         // Photos supplementaires (optionnelles) : disponibles a chaque phase
                         // (avant/en cours/apres reparation), filtrees pour ne montrer que celles
                         // de la phase courante.
-                        ExtraVehiclePhotosCard(
-                            etat = etat,
-                            documents = state.documents,
-                            pendingPhotos = state.pendingPhotos,
-                            onTakePhoto = { docType -> launchCamera(docType) },
-                            onDeleteDocument = { docId -> vm.deleteDocument(docId) },
-                            onRemovePending = { index -> vm.removePendingPhoto(index) },
-                            onViewDocument = { doc -> vm.viewDocument(doc) },
-                            onViewPendingPhoto = { file -> vm.viewPendingPhoto(file) },
-                            retakeInProgress = state.pendingPhotoRetakeRequest != null
-                        )
+                        if (captureAutorisee) {
+                            ExtraVehiclePhotosCard(
+                                etat = etat,
+                                documents = state.documents,
+                                pendingPhotos = state.pendingPhotos,
+                                onTakePhoto = { docType -> launchCamera(docType) },
+                                onDeleteDocument = { docId -> vm.deleteDocument(docId) },
+                                onRemovePending = { index -> vm.removePendingPhoto(index) },
+                                onViewDocument = { doc -> vm.viewDocument(doc) },
+                                onViewPendingPhoto = { file -> vm.viewPendingPhoto(file) },
+                                retakeInProgress = state.pendingPhotoRetakeRequest != null
+                            )
+                        }
 
                         OtherDocumentsCard(
                             etat = etat,
@@ -582,8 +599,26 @@ fun DossierDetailScreen(
                             onDeleteDocument = { docId -> vm.deleteDocument(docId) },
                             onRemovePending = { index -> vm.removePendingPhoto(index) },
                             onViewDocument = { doc -> vm.viewDocument(doc) },
-                            onViewPendingPhoto = { file -> vm.viewPendingPhoto(file) }
+                            onViewPendingPhoto = { file -> vm.viewPendingPhoto(file) },
+                            lectureSeule = !captureAutorisee
                         )
+
+                        val nonEnvoyables = state.pendingPhotos.withIndex()
+                            .filter { (_, photo) -> !photoEnvoyablePourEtat(photo.docType, etat) }
+                        if (nonEnvoyables.isNotEmpty()) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    SectionTitle("Photos non envoyées (${nonEnvoyables.size})")
+                                    nonEnvoyables.forEach { (index, photo) ->
+                                        PendingPhotoRow(
+                                            pending = photo,
+                                            onRemove = { vm.removePendingPhoto(index) },
+                                            onView = { vm.viewPendingPhoto(photo.file) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
 
                         PreviousPhasePhotosCard(
                             etat = etat,
@@ -592,7 +627,7 @@ fun DossierDetailScreen(
                         )
 
                         // Angles manquants ou photo fin réparation manquante
-                        if (!requiredAnglesDone && !hasPending) {
+                        if (captureAutorisee && !requiredAnglesDone && !hasPending) {
                             val missing = VEHICLE_ANGLES.filter { it.required }
                                 .filter { angle -> !isAngleUploadedForState(angle, etat, state.documents) }
                                 .joinToString(", ") { it.label }
@@ -600,7 +635,8 @@ fun DossierDetailScreen(
                         }
 
                         // Photos en attente → bouton Valider
-                        if (hasPending) {
+                        val envoyables = state.pendingPhotos.count { photoEnvoyablePourEtat(it.docType, etat) }
+                        if (envoyables > 0) {
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                                 Row(
                                     modifier = Modifier.padding(12.dp).fillMaxWidth(),
@@ -610,7 +646,7 @@ fun DossierDetailScreen(
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Icon(Icons.Default.CloudUpload, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
                                         Text(
-                                            "${state.pendingPhotos.size} photo(s) en attente d'envoi",
+                                            "$envoyables photo(s) en attente d'envoi",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSecondaryContainer
                                         )
@@ -1563,7 +1599,9 @@ fun OtherDocumentsCard(
     onDeleteDocument: (Long) -> Unit,
     onRemovePending: (Int) -> Unit,
     onViewDocument: (DocumentSinistre) -> Unit,
-    onViewPendingPhoto: (File) -> Unit = {}
+    onViewPendingPhoto: (File) -> Unit = {},
+    // Hors phase agent terrain : pieces consultables seulement, aucune capture ni suppression.
+    lectureSeule: Boolean = false
 ) {
     val isRepairPhase = etat in REPAIR_PHASE_STATES
     val uploadedOtherDocs = documents.filter { doc ->
@@ -1577,6 +1615,19 @@ fun OtherDocumentsCard(
     val pendingOtherPhotos = pendingPhotos.mapIndexedNotNull { index, p ->
         if (VEHICLE_ANGLES.none { angle -> p.docType == angleDocType(angle) } &&
             !isExtraVehiclePhotoDocType(p.docType)) Pair(index, p) else null
+    }
+    if (lectureSeule) {
+        val pieces = uploadedOtherDocs.filter { resolveAgentTerrainPhaseForDocType(it.type) == null }
+        if (pieces.isEmpty()) return
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionTitle("Autres documents")
+                pieces.forEach { doc ->
+                    DocumentRow(doc = doc, isLocked = true, onDelete = {}, onView = { onViewDocument(doc) })
+                }
+            }
+        }
+        return
     }
     var showJustificatifDialog by remember { mutableStateOf(false) }
 
