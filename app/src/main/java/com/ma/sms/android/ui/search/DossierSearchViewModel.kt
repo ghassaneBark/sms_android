@@ -1,5 +1,6 @@
 package com.ma.sms.android.ui.search
 
+import com.ma.sms.android.ui.libelleEtat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ma.sms.android.data.model.Dossier
@@ -19,7 +20,7 @@ val EXCLUDED_STATES = emptySet<String>()
 fun contributableStateLabel(etat: String?): String = when (etat) {
     "ATTENTE_EXPERTISE_SR" -> "En cours de réparation"
     "ATTENTE_PHOTO_FIN_REPARATION" -> "Après réparation"
-    else -> etat ?: "-"
+    else -> libelleEtat(etat)
 }
 
 // Filtre client-side (immatriculation ou reference) : ne renvoie rien tant que l'agent n'a pas

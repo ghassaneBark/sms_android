@@ -1,5 +1,6 @@
 package com.ma.sms.android.ui.detail
 
+import com.ma.sms.android.ui.libelleEtat
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -1753,7 +1754,11 @@ private fun PendingPhotoRow(pending: PendingPhoto, onRemove: () -> Unit, onView:
             modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceVariant)
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(pending.docType, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+            Text(
+                if (isExtraVehiclePhotoDocType(pending.docType)) "Photo supplémentaire" else pending.docType,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.Medium
+            )
             Text("En attente d'envoi · appuyez pour vérifier", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
         }
         IconButton(onClick = onView, modifier = Modifier.size(32.dp)) {
@@ -1983,5 +1988,5 @@ private fun formatEtat(etat: String?): String = when (etat) {
     "ATTENTE_EXPERTISE_SR" -> "Expertise SR"
     "ATTENTE_PHOTO_FIN_REPARATION" -> "Photos fin réparation"
     "FACTURE_MANQUANTE" -> "Facture manquante"
-    else -> etat ?: "-"
+    else -> libelleEtat(etat)
 }

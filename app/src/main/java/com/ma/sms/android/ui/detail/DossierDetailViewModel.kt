@@ -93,7 +93,8 @@ class DossierDetailViewModel(
             val canCreate = repository.canCreateReclamation()
             _uiState.value = _uiState.value.copy(canCreateReclamation = canCreate)
             if (canCreate) {
-                _uiState.value = _uiState.value.copy(responsablesReclamation = repository.getResponsablesPossibles(dossierId))
+                val responsables = repository.getResponsablesPossibles(dossierId)
+                _uiState.value = _uiState.value.copy(responsablesReclamation = responsables)
             }
         }
         // Remplace l'ancienne liste en memoire : la file d'attente est maintenant durable (Room),

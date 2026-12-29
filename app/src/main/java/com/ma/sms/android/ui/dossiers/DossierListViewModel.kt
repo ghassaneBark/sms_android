@@ -48,17 +48,21 @@ class DossierListViewModel(private val repository: DossierRepository) : ViewMode
             repository.getDossiers(_uiState.value.includeInjoignable)
                 .onSuccess { dossiers ->
                     repository.cacheDossierList(dossiers)
+                    // Lu AVANT copy() : un appel suspendu dans copy() repart d'un etat perime et ecrase la
+                    // liste recue entre-temps par observeCachedDossierList (liste vide a tort).
+                    val syncedAt = repository.getLastSyncedAt()
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        lastSyncedAt = repository.getLastSyncedAt()
+                        lastSyncedAt = syncedAt
                     )
                 }
                 .onFailure {
+                    val syncedAt = repository.getLastSyncedAt()
                     // Pas d'ecran d'erreur bloquant si on a deja quelque chose en cache a montrer :
                     // l'agent terrain doit pouvoir continuer a travailler hors connexion.
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
-                        lastSyncedAt = repository.getLastSyncedAt(),
+                        lastSyncedAt = syncedAt,
                         error = if (_uiState.value.dossiers.isEmpty())
                             "Impossible de charger les dossiers : ${it.message}"
                         else null
@@ -73,9 +77,12 @@ class DossierListViewModel(private val repository: DossierRepository) : ViewMode
             repository.getDossiers(_uiState.value.includeInjoignable)
                 .onSuccess { dossiers ->
                     repository.cacheDossierList(dossiers)
+                    // Lu AVANT copy() : un appel suspendu dans copy() repart d'un etat perime et ecrase la
+                    // liste recue entre-temps par observeCachedDossierList (liste vide a tort).
+                    val syncedAt = repository.getLastSyncedAt()
                     _uiState.value = _uiState.value.copy(
                         isRefreshing = false,
-                        lastSyncedAt = repository.getLastSyncedAt()
+                        lastSyncedAt = syncedAt
                     )
                 }
                 .onFailure {

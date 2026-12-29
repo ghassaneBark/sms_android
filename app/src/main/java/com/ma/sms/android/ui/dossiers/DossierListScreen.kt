@@ -1,5 +1,6 @@
 package com.ma.sms.android.ui.dossiers
 
+import com.ma.sms.android.ui.libelleEtat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -276,7 +277,7 @@ private fun EtatChip(etat: String?) {
         "AFFECTATION_AGENT_TERRAIN" -> "Mission terrain" to MaterialTheme.colorScheme.primary
         "ATTENTE_EXPERTISE_SR" -> "Expertise SR" to MaterialTheme.colorScheme.tertiary
         "ATTENTE_PHOTO_FIN_REPARATION" -> "Photos fin réparation" to MaterialTheme.colorScheme.secondary
-        else -> (etat ?: "-") to MaterialTheme.colorScheme.outline
+        else -> libelleEtat(etat) to MaterialTheme.colorScheme.outline
     }
     Surface(
         shape = MaterialTheme.shapes.small,
