@@ -36,6 +36,7 @@ sealed class Screen(val route: String) {
     object DossierExpressResume : Screen("dossiers/express/{id}") {
         fun buildRoute(id: Long) = "dossiers/express/$id"
     }
+    object DossierNormal : Screen("dossiers/nouveau")
     object DossierSearchFlow : Screen("dossiers/search/flow")
     object DossierSearch : Screen("dossiers/search")
     object DossierContribute : Screen("dossiers/search/{id}") {
@@ -93,6 +94,9 @@ fun NavGraph(
                 onNewDossierExpress = {
                     navController.navigate(Screen.DossierExpress.route)
                 },
+                onNewDossierNormal = {
+                    navController.navigate(Screen.DossierNormal.route)
+                },
                 onSearchDossiers = {
                     navController.navigate(Screen.DossierSearchFlow.route)
                 },
@@ -131,6 +135,20 @@ fun NavGraph(
         composable(Screen.DossierExpress.route) {
             DossierExpressScreen(
                 repository = app.dossierRepository,
+                onBack = { navController.popBackStack() },
+                onFinished = { navController.popBackStack() }
+            )
+        }
+
+        composable(Screen.DossierNormal.route) {
+            DossierExpressScreen(
+                repository = app.dossierRepository,
+                dossierNormal = true,
+                onDossierNormalCree = { id ->
+                    navController.navigate(Screen.DossierDetail.buildRoute(id)) {
+                        popUpTo(Screen.DossierNormal.route) { inclusive = true }
+                    }
+                },
                 onBack = { navController.popBackStack() },
                 onFinished = { navController.popBackStack() }
             )

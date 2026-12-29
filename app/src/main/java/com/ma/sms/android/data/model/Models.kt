@@ -203,7 +203,10 @@ data class AccordForfait(
     val motifRejetForfait: String? = null
 )
 
-/** Corps de la requete de creation d'un dossier depuis le terrain ("Dossier Express"). */
+/**
+ * Corps de la requete de creation d'un dossier depuis le terrain. Dossier normal : express=false et
+ * source="MOBILE", le backend l'affecte a l'agent connecte et le place en AFFECTATION_AGENT_TERRAIN.
+ */
 data class DossierExpressCreateRequest(
     val reference: String,
     val assure: Assure,
@@ -211,7 +214,8 @@ data class DossierExpressCreateRequest(
     val vehiculeAssure: Vehicule?,
     val agentTerrainUserId: String?,
     val agentTerrainUserErId: String? = null,
-    val express: Boolean = true
+    val express: Boolean = true,
+    val source: String? = null
 )
 
 data class DocumentSinistre(

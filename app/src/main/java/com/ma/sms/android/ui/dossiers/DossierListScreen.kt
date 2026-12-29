@@ -35,6 +35,7 @@ fun DossierListScreen(
     repository: DossierRepository,
     onDossierClick: (Dossier) -> Unit,
     onNewDossierExpress: () -> Unit = {},
+    onNewDossierNormal: () -> Unit = {},
     onSearchDossiers: () -> Unit = {},
     onOpenAgenda: () -> Unit = {},
     onLogout: () -> Unit
@@ -129,8 +130,21 @@ fun DossierListScreen(
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = onNewDossierExpress) {
-                Icon(Icons.Default.Add, contentDescription = "Nouveau dossier express")
+            Box {
+                var menuOuvert by remember { mutableStateOf(false) }
+                FloatingActionButton(onClick = { menuOuvert = true }) {
+                    Icon(Icons.Default.Add, contentDescription = "Nouveau dossier")
+                }
+                DropdownMenu(expanded = menuOuvert, onDismissRequest = { menuOuvert = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Dossier normal") },
+                        onClick = { menuOuvert = false; onNewDossierNormal() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Dossier express") },
+                        onClick = { menuOuvert = false; onNewDossierExpress() }
+                    )
+                }
             }
         }
     ) { padding ->

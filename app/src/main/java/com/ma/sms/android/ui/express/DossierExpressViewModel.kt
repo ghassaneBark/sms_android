@@ -113,7 +113,8 @@ data class DossierExpressUiState(
 class DossierExpressViewModel(
     private val repository: DossierRepository,
     private val agentTerrainUserId: String?,
-    private val existingDossierId: Long? = null
+    private val existingDossierId: Long? = null,
+    private val dossierNormal: Boolean = false
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(DossierExpressUiState())
@@ -121,6 +122,10 @@ class DossierExpressViewModel(
 
     private val _finished = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     val finished: SharedFlow<Unit> = _finished
+
+    // Dossier normal cree : l'ecran de creation laisse la place a l'ecran de mission habituel.
+    private val _dossierNormalCree = MutableSharedFlow<Long>(extraBufferCapacity = 1)
+    val dossierNormalCree: SharedFlow<Long> = _dossierNormalCree
 
     // Dernier instantane Room observe une fois le dossier cree (id connu). Avant creation, aucune
     // ligne Room n'existe pour ces photos (pas de dossierId a rattacher) : state.pendingPhotos
@@ -372,6 +377,7 @@ class DossierExpressViewModel(
      */
     fun saveProgress() {
         val state = _uiState.value
+        if (state.isSaving) return
         if (state.dossier == null) {
             if (state.telephone.isBlank() || state.intermediaire.isBlank() || state.selectedAssuranceId == null) {
                 _uiState.value = state.copy(
@@ -396,6 +402,13 @@ class DossierExpressViewModel(
                 }
                 if (created.isFailure) return@launch
                 current = created.getOrNull()
+                val nouveauDossierNormalId = current?.id?.takeIf { dossierNormal }
+                if (nouveauDossierNormalId != null) {
+                    // isSaving reste vrai : le bouton ne doit pas permettre une deuxieme creation
+                    // pendant le passage a l'ecran de mission.
+                    _dossierNormalCree.emit(nouveauDossierNormalId)
+                    return@launch
+                }
                 // Une fois cree, on laisse le routage normal (le "when" de DossierExpressScreen)
                 // amener l'agent vers l'ecran photos des que TRAITEMENT_DOSSIER_EXPRESS est
                 // atteint : les photos/pieces prises a l'etape 1 sont deja en attente d'upload
@@ -561,7 +574,8 @@ class DossierExpressViewModel(
             vehiculeAssure = buildVehiculeFromState(state),
             agentTerrainUserId = agentTerrainUserId,
             agentTerrainUserErId = null,
-            express = true
+            express = !dossierNormal,
+            source = if (dossierNormal) "MOBILE" else null
         )
     }
 

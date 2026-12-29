@@ -48,7 +48,9 @@ fun DossierExpressScreen(
     repository: DossierRepository,
     onBack: () -> Unit,
     onFinished: () -> Unit,
-    existingDossierId: Long? = null
+    existingDossierId: Long? = null,
+    dossierNormal: Boolean = false,
+    onDossierNormalCree: (Long) -> Unit = {}
 ) {
     val context = LocalContext.current
     val agentTerrainUserId = remember {
@@ -58,7 +60,7 @@ fun DossierExpressScreen(
     val vm: DossierExpressViewModel = viewModel(factory = object : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             @Suppress("UNCHECKED_CAST")
-            return DossierExpressViewModel(repository, agentTerrainUserId, existingDossierId) as T
+            return DossierExpressViewModel(repository, agentTerrainUserId, existingDossierId, dossierNormal) as T
         }
     })
     val state by vm.uiState.collectAsState()
@@ -68,6 +70,9 @@ fun DossierExpressScreen(
 
     LaunchedEffect(Unit) {
         vm.finished.collect { onFinished() }
+    }
+    LaunchedEffect(Unit) {
+        vm.dossierNormalCree.collect { id -> onDossierNormalCree(id) }
     }
 
     // Ouvre le fichier telecharge (piece jointe) dans la visionneuse systeme des qu'un
@@ -169,7 +174,7 @@ fun DossierExpressScreen(
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("Dossier Express") },
+                    title = { Text(if (dossierNormal) "Nouveau dossier" else "Dossier Express") },
                     navigationIcon = {
                         IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, contentDescription = "Retour") }
                     },
@@ -206,6 +211,9 @@ fun DossierExpressScreen(
                     onTakePhoto = { docType -> launchCamera(docType) },
                     onEditAssureVehicule = vm::editAssureVehicule
                 )
+                // Dossier normal : le formulaire d'abord, les photos avant reparation se prennent
+                // ensuite dans l'ecran de mission habituel (file d'attente hors ligne comprise).
+                dossierNormal -> AssureVehiculeFormSection(state = state, vm = vm, extractionCarteGrise = false)
                 // Avant meme la creation du dossier : l'agent commence par les photos (dont la
                 // carte grise), en local (pendingPhotos), sans rien avoir saisi. "Continuer" bascule
                 // ensuite vers le formulaire assure/vehicule, qui cree le dossier et televerse ces
@@ -316,7 +324,8 @@ private fun ForfaitSection(state: DossierExpressUiState, vm: DossierExpressViewM
 private fun AssureVehiculeFormSection(
     state: DossierExpressUiState,
     vm: DossierExpressViewModel,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    extractionCarteGrise: Boolean = true
 ) {
     val dossierCreated = state.dossier != null
 
@@ -354,28 +363,30 @@ private fun AssureVehiculeFormSection(
             OutlinedTextField(value = state.modele, onValueChange = vm::updateModele, label = { Text("Modèle") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(value = state.numeroChassis, onValueChange = vm::updateNumeroChassis, label = { Text("N° châssis") }, singleLine = true, modifier = Modifier.fillMaxWidth())
 
-            val hasCarteGrise = hasCarteGriseDocument(state)
-            OutlinedButton(
-                onClick = { vm.extractFromCarteGrise() },
-                enabled = dossierCreated && hasCarteGrise && !state.isExtractingVehicule,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                if (state.isExtractingVehicule) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Extraction...")
-                } else {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Extraire depuis la carte grise")
+            if (extractionCarteGrise) {
+                val hasCarteGrise = hasCarteGriseDocument(state)
+                OutlinedButton(
+                    onClick = { vm.extractFromCarteGrise() },
+                    enabled = dossierCreated && hasCarteGrise && !state.isExtractingVehicule,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isExtractingVehicule) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Extraction...")
+                    } else {
+                        Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Extraire depuis la carte grise")
+                    }
                 }
-            }
-            if (dossierCreated && !hasCarteGrise) {
-                Text(
-                    "La carte grise n'a pas été détectée parmi les photos prises.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (dossierCreated && !hasCarteGrise) {
+                    Text(
+                        "La carte grise n'a pas été détectée parmi les photos prises.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
