@@ -94,10 +94,11 @@ private val AGENT_TERRAIN_STATES = setOf(
     "ATTENTE_PHOTO_FIN_REPARATION"
 )
 
-// Hors des 3 phases agent terrain, le backend refuse (403) les photos "avant reparation" et les
+// Hors des 3 phases agent terrain (et du dossier express), le backend refuse (403) les photos "avant reparation" et les
 // autres pieces : l'ecran detail (ouvert depuis Mes dossiers, l'agenda ou une notification) ne doit
 // donc plus proposer de capture, cf. dossier 2508 le 28/12/2026 (photos prises apres Fin de mission).
-fun captureAutoriseePourEtat(etat: String?): Boolean = etat == null || etat in AGENT_TERRAIN_STATES
+fun captureAutoriseePourEtat(etat: String?): Boolean =
+    etat == null || etat in AGENT_TERRAIN_STATES || etat == "TRAITEMENT_DOSSIER_EXPRESS"
 
 // Seules les photos "en cours" / "apres reparation" sont acceptees quel que soit l'etat (contribution).
 fun photoEnvoyablePourEtat(docType: String?, etat: String?): Boolean =

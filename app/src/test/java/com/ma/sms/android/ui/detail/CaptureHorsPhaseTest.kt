@@ -9,7 +9,7 @@ class CaptureHorsPhaseTest {
 
     @Test
     fun captureSeulementPendantLesPhasesAgentTerrain() {
-        listOf("AFFECTATION_AGENT_TERRAIN", "ATTENTE_EXPERTISE_SR", "ATTENTE_PHOTO_FIN_REPARATION")
+        listOf("AFFECTATION_AGENT_TERRAIN", "ATTENTE_EXPERTISE_SR", "ATTENTE_PHOTO_FIN_REPARATION", "TRAITEMENT_DOSSIER_EXPRESS")
             .forEach { assertTrue(it, captureAutoriseePourEtat(it)) }
         listOf("EN_ATTENTE_COMPLEMENT_DOCUMENT", "ACCORD_SUR_DEVIS", "FIN_DE_TRAITEMENT")
             .forEach { assertFalse(it, captureAutoriseePourEtat(it)) }
