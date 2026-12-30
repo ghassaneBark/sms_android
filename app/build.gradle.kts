@@ -30,16 +30,16 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField("String", "BASE_URL", "\"https://smsproject.duckdns.org\"")
-            buildConfigField("String", "KEYCLOAK_URL", "\"https://smsproject.duckdns.org/auth\"")
+            buildConfigField("String", "BASE_URL", "\"https://sage-expert.shop\"")
+            buildConfigField("String", "KEYCLOAK_URL", "\"https://sage-expert.shop/auth\"")
             buildConfigField("String", "KEYCLOAK_REALM", "\"sms-realm\"")
             buildConfigField("String", "KEYCLOAK_CLIENT_ID", "\"sms-mobile\"")
         }
         release {
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
-            buildConfigField("String", "BASE_URL", "\"https://smsproject.duckdns.org\"")
-            buildConfigField("String", "KEYCLOAK_URL", "\"https://smsproject.duckdns.org/auth\"")
+            buildConfigField("String", "BASE_URL", "\"https://sage-expert.shop\"")
+            buildConfigField("String", "KEYCLOAK_URL", "\"https://sage-expert.shop/auth\"")
             buildConfigField("String", "KEYCLOAK_REALM", "\"sms-realm\"")
             buildConfigField("String", "KEYCLOAK_CLIENT_ID", "\"sms-mobile\"")
         }
